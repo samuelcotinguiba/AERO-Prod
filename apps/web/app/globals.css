@@ -1,0 +1,563 @@
+@import "tailwindcss";
+
+/*
+ * ARCTIC TERMINAL — design system ("two forces")
+ *
+ * Only three colors ever SIGNAL something (validated distinct on #121A18, incl. color-blindness):
+ *   Mint   #B8F3E0  COOL = the system is alive: live data, Claude. Its lit state #38EAC1 = "active",
+ *                   its unlit state #4A7366 = "sleeping" (same hue — one green family, three intensities)
+ *   Ember  #FF784F  WARM = needs YOU: incidents / down, approve, active nav, notifications, focus
+ *   Amber  #EEC25E  attention (degraded) — the step between cool and warm
+ * Problem is warm, solution is cool. Status always ships with icon + label.
+ *
+ * Supporting tones never signal:
+ *   Lime   #D5E6A5  the LIGHT of mint — gradient highlights, bubble iridescence, orb sheen.
+ *                   (ΔE 7.4 from mint: indistinguishable as a signal, beautiful as a highlight.)
+ *   Teal   #6E9E9A  structure — icons, secondary data, bars. Never a status.
+ *   Neutrals        everything else (≈85% of pixels). Sleeping / unknown are neutral + icon.
+ */
+
+@theme {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Palette */
+  --color-bg: #080b0c;
+  --color-surface: #121a18;
+  --color-raised: #17211f; /* surface +1 step, for nested wells & hovers */
+  --color-line: #26312f;
+  --color-primary: #b8f3e0; /* Arctic Mint */
+  --color-secondary: #6e9e9a; /* Muted Teal */
+  --color-accent: #d5e6a5; /* Pale Lime */
+  --color-ember: #ff784f; /* Arctic Ember */
+  --color-ink: #eaf4ef;
+  --color-ink-soft: #9aa9a4;
+  --color-ink-faint: #6b7a76; /* tertiary text: axis ticks, meta — 4.1:1 on surface */
+
+  /* Status — healthy IS the brand mint; problems get the only loud hues */
+  --color-ok: #38eac1; /* mint, lit: active / healthy */
+  --color-dim: #4a7366; /* mint, unlit: sleeping (free tiers spun down) */
+  --color-warn: #eec25e;
+  --color-danger: #ff784f; /* = Ember: an incident is what needs you */
+  --color-muted: #7d8b87;
+
+  --radius-card: 16px;
+  --radius-inner: 10px;
+
+  --text-eyebrow: 0.6875rem;
+  --text-eyebrow--letter-spacing: 0.08em;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: var(--color-ink);
+  background-color: var(--color-bg);
+  /* Aero sky at night: a mint/lime aurora top-left, teal depth top-right, a faint ember ember-glow low-right */
+  background-image:
+    radial-gradient(55% 40% at 18% -8%, rgb(184 243 224 / 0.11), transparent 70%),
+    radial-gradient(35% 25% at 34% -4%, rgb(213 230 165 / 0.06), transparent 70%),
+    radial-gradient(60% 45% at 92% -10%, rgb(110 158 154 / 0.18), transparent 70%),
+    radial-gradient(40% 30% at 100% 105%, rgb(255 120 79 / 0.06), transparent 70%);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  font-feature-settings: "ss01", "cv11";
+}
+
+/* Film grain: removes gradient banding and gives the glass something to refract */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+::selection {
+  background: rgb(255 120 79 / 0.32);
+}
+
+input,
+textarea {
+  caret-color: var(--color-ember);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-ember);
+  outline-offset: 2px;
+}
+
+/* Text fields in a well show focus on the well's own border (orange), not with a second outline. */
+.well :is(input, textarea):focus-visible,
+:is(input, textarea).well:focus-visible {
+  outline: none;
+}
+
+/* ───────────────────────── Surfaces ───────────────────────── */
+
+/* Refined Aero glass: translucent, blurred, with a single light-catching top edge */
+@utility glass {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(180deg, rgb(23 33 31 / 0.72), rgb(18 26 24 / 0.6));
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.02),
+    0 24px 48px -24px rgb(0 0 0 / 0.9);
+  backdrop-filter: blur(20px) saturate(130%);
+  -webkit-backdrop-filter: blur(20px) saturate(130%);
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -1px -1px auto;
+    height: 1px;
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+    background: linear-gradient(90deg, transparent 8%, rgb(184 243 224 / 0.28) 50%, transparent 92%);
+    pointer-events: none;
+  }
+}
+
+/* A recessed well inside a card (nested content, inputs) */
+@utility well {
+  background: rgb(8 11 12 / 0.55);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-inner);
+}
+
+/* Small icon tile */
+@utility tile {
+  background: linear-gradient(180deg, #1c2826, var(--color-surface));
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-inner);
+  box-shadow: inset 0 1px 0 rgb(184 243 224 / 0.08);
+}
+
+/* Section eyebrow: the "terminal" voice */
+@utility eyebrow {
+  font-family: var(--font-mono);
+  font-size: var(--text-eyebrow);
+  letter-spacing: var(--text-eyebrow--letter-spacing);
+  text-transform: uppercase;
+  color: var(--color-ink-faint);
+  font-weight: 500;
+}
+
+/* ───────────────────────── Buttons ───────────────────────── */
+
+@utility btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  height: 2.25rem;
+  padding-inline: 0.95rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition:
+    filter 150ms,
+    transform 150ms,
+    background-color 150ms,
+    box-shadow 150ms;
+  &:active {
+    transform: translateY(1px);
+  }
+}
+
+/* The ONE primary action per screen. Glossy Aero pill in Ember. */
+@utility btn-ember {
+  color: #1d0a04;
+  background: linear-gradient(180deg, #ffa286 0%, #ff784f 52%, #f26a41 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.45),
+    inset 0 -1px 0 rgb(0 0 0 / 0.15),
+    0 6px 20px -6px rgb(255 120 79 / 0.55);
+  &:hover {
+    filter: brightness(1.06);
+  }
+}
+
+/* Iridescent glass pill — the bubbles' soap film as a button. Used for "add / connect":
+ * growing the system is neither a problem (ember) nor a status (mint), it's the brand itself. */
+@utility btn-iris {
+  color: var(--color-ink);
+  background:
+    linear-gradient(180deg, rgb(234 244 239 / 0.1), rgb(234 244 239 / 0.02) 55%, rgb(184 243 224 / 0.05)),
+    rgb(18 26 24 / 0.85);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.16),
+    0 8px 24px -12px rgb(184 243 224 / 0.45),
+    0 8px 24px -14px rgb(255 120 79 / 0.4);
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1.5px;
+    background: conic-gradient(from var(--iris-angle), #b8f3e0, #d5e6a5, #ff784f, #6e9e9a, #38eac1, #b8f3e0);
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    animation: iris-spin 7s linear infinite;
+    pointer-events: none;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 2px 3px 52% 3px;
+    border-radius: 999px 999px 40% 40% / 999px 999px 8px 8px;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.14), transparent);
+    pointer-events: none;
+  }
+  &:hover {
+    filter: brightness(1.15);
+  }
+}
+
+@property --iris-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes iris-spin {
+  to {
+    --iris-angle: 360deg;
+  }
+}
+
+@utility btn-ghost {
+  color: var(--color-ink);
+  background: rgb(234 244 239 / 0.03);
+  border: 1px solid var(--color-line);
+  &:hover {
+    background: rgb(234 244 239 / 0.07);
+  }
+}
+
+/* Segmented control */
+@utility segmented {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 999px;
+  background: rgb(8 11 12 / 0.6);
+  border: 1px solid var(--color-line);
+  & > button {
+    height: 1.75rem;
+    padding-inline: 0.7rem;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    color: var(--color-ink-soft);
+    transition:
+      color 150ms,
+      background-color 150ms;
+  }
+  & > button:hover {
+    color: var(--color-ink);
+  }
+  & > button[aria-pressed="true"] {
+    color: var(--color-ink);
+    background: var(--color-raised);
+    box-shadow:
+      inset 0 1px 0 rgb(184 243 224 / 0.1),
+      0 1px 2px rgb(0 0 0 / 0.5);
+  }
+}
+
+/* ───────────────────────── Bubbles (Aero personality) ─────────────────────────
+ * Glass bubbles with an iridescent rim. The rim is the ONLY place all brand hues meet,
+ * which is exactly how a real soap film looks: mint → lime → ember → teal. */
+
+.bubble {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 30% 24%, rgb(255 255 255 / 0.5) 0 3%, rgb(255 255 255 / 0.12) 9%, transparent 21%),
+    radial-gradient(circle at 70% 80%, rgb(213 230 165 / 0.09), transparent 42%),
+    radial-gradient(circle at 50% 50%, transparent 60%, rgb(184 243 224 / 0.07) 76%, rgb(184 243 224 / 0.18) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgb(184 243 224 / 0.12),
+    0 12px 40px -22px rgb(184 243 224 / 0.35);
+  animation: float var(--dur, 20s) ease-in-out var(--delay, 0s) infinite;
+}
+.bubble::after,
+.iris::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: conic-gradient(
+    from 200deg,
+    rgb(184 243 224 / 0) 0deg,
+    rgb(184 243 224 / 0.6) 60deg,
+    rgb(213 230 165 / 0.55) 120deg,
+    rgb(255 120 79 / 0.4) 175deg,
+    rgb(110 158 154 / 0.45) 240deg,
+    rgb(184 243 224 / 0) 330deg
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1px));
+  opacity: 0.7;
+  /* Decoration only: it covers the whole element, so it must let clicks through (the sphere is a button). */
+  pointer-events: none;
+}
+/* Small bubbles that rise and pop out of view (used behind the health orb) */
+.bubble-rise {
+  animation: rise var(--dur, 9s) ease-in var(--delay, 0s) infinite;
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  33% {
+    transform: translate3d(6px, -18px, 0);
+  }
+  66% {
+    transform: translate3d(-5px, -30px, 0);
+  }
+}
+@keyframes rise {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.85);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate3d(var(--drift, 12px), -190px, 0) scale(1.05);
+    opacity: 0;
+  }
+}
+
+/* ───────────────────────── Liquid orb ───────────────────────── */
+.liquid-rise {
+  transform: translateY(var(--sea));
+  animation: liquid-fill 1.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes liquid-fill {
+  from {
+    transform: translateY(104px);
+  }
+  to {
+    transform: translateY(var(--sea));
+  }
+}
+/* The number inside the sphere when it switches (% ↔ providers ok). */
+.orb-swap {
+  animation: orbswap 260ms ease-out;
+}
+@keyframes orbswap {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.liquid-wave {
+  transform-box: fill-box;
+  animation: liquid-slosh linear infinite;
+}
+.liquid-wave-back {
+  animation-duration: 3.4s;
+  animation-direction: reverse;
+}
+.liquid-wave-front {
+  animation-duration: 2.2s;
+}
+/* Each wave travels exactly ONE wavelength per loop (--shift = its period, in SVG units),
+ * so the last frame equals the first: a seamless, endless swell. */
+@keyframes liquid-slosh {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(var(--shift));
+  }
+}
+.liquid-bubble {
+  fill: rgb(234 244 239 / 0.35);
+  stroke: rgb(234 244 239 / 0.5);
+  stroke-width: 0.3;
+  animation: liquid-bubble 4.2s ease-in infinite;
+}
+@keyframes liquid-bubble {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(var(--rise, -40px));
+    opacity: 0;
+  }
+}
+
+/* ───────────────────────── Page transition: glass stack ─────────────────────────
+ * On every page / site switch the blocks are dealt in like a stack of glass panes:
+ * each rises from below, slightly tilted and frosted, then settles sharp; a light sheen
+ * sweeps across every glass card as it lands. Grids cascade their own cards.
+ */
+.stack-enter > :not([role="dialog"]) {
+  --stack-delay: calc(var(--stack-i, 0) * 75ms);
+  animation: stack-in 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) var(--stack-delay) both;
+  transform-origin: 50% 100%;
+}
+.stack-enter > :nth-child(1) { --stack-i: 0; }
+.stack-enter > :nth-child(2) { --stack-i: 1; }
+.stack-enter > :nth-child(3) { --stack-i: 2; }
+.stack-enter > :nth-child(4) { --stack-i: 3; }
+.stack-enter > :nth-child(5) { --stack-i: 4; }
+.stack-enter > :nth-child(6) { --stack-i: 5; }
+.stack-enter > :nth-child(7) { --stack-i: 6; }
+.stack-enter > :nth-child(n + 8) { --stack-i: 7; }
+
+/* cards inside a grid cascade after their section starts */
+.stack-enter .stack-grid > * {
+  animation: stack-in 0.62s cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--stack-delay, 0ms) + var(--grid-j, 0) * 55ms + 90ms) both;
+  transform-origin: 50% 100%;
+}
+.stack-grid > :nth-child(1) { --grid-j: 0; }
+.stack-grid > :nth-child(2) { --grid-j: 1; }
+.stack-grid > :nth-child(3) { --grid-j: 2; }
+.stack-grid > :nth-child(4) { --grid-j: 3; }
+.stack-grid > :nth-child(5) { --grid-j: 4; }
+.stack-grid > :nth-child(6) { --grid-j: 5; }
+.stack-grid > :nth-child(7) { --grid-j: 6; }
+.stack-grid > :nth-child(n + 8) { --grid-j: 7; }
+
+@keyframes stack-in {
+  0% {
+    opacity: 0;
+    /* perspective lives inside the transform, so nothing is left behind once the animation ends
+       (a `perspective` property on the container would trap fixed menus and sheets) */
+    transform: perspective(1400px) translate3d(0, 28px, 0) scale(0.965) rotateX(7deg);
+    filter: blur(9px) saturate(140%);
+  }
+  55% {
+    opacity: 1;
+    filter: blur(0) saturate(100%);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* light sweeping across the glass as it lands */
+.stack-enter .glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 38%,
+    rgb(184 243 224 / 0.1) 45%,
+    rgb(255 255 255 / 0.13) 50%,
+    rgb(213 230 165 / 0.08) 55%,
+    transparent 62%
+  );
+  background-size: 260% 100%;
+  background-repeat: no-repeat;
+  animation: glass-sweep 1.15s ease-out calc(var(--stack-delay, 0ms) + 220ms) both;
+}
+@keyframes glass-sweep {
+  from {
+    background-position: 135% 0;
+    opacity: 1;
+  }
+  to {
+    background-position: -35% 0;
+    opacity: 0;
+  }
+}
+
+/* ───────────────────────── Motion ───────────────────────── */
+
+.pulse-dot {
+  position: relative;
+}
+.pulse-dot::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  background: currentColor;
+  animation: breathe 2.4s ease-in-out infinite;
+}
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(0.7);
+    opacity: 0.4;
+  }
+  50% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+/* dropdown menus drop down from their trigger */
+.dropdown-enter {
+  animation: dropdown-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dropdown-enter,
+  .pulse-dot::after,
+  .bubble,
+  .btn-iris::before,
+  .liquid-wave,
+  .liquid-rise,
+  .liquid-bubble,
+  .orb-swap,
+  .stack-enter > :not([role="dialog"]),
+  .stack-enter .stack-grid > *,
+  .stack-enter .glass::after {
+    animation: none;
+  }
+  .liquid-bubble {
+    opacity: 0;
+  }
+  .bubble-rise {
+    opacity: 0.6;
+  }
+}
