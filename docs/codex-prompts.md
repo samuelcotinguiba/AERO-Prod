@@ -1,0 +1,120 @@
+# Prompts para continuar no Codex, em partes
+
+Cole **um prompt por vez**. Cada um termina com checagens e um resumo; só passe para o próximo depois de testar. As regras fixas (pasta `secrets/`, CHANGELOG, comandos) estão no `AGENTS.md` da raiz, que o Codex lê sozinho.
+
+Antes da primeira parte: Docker aberto, `npm run db:up`, `npm run db:migrate`, `npm run db:seed`.
+
+---
+
+## Parte 0 — Reconhecimento (sem alterar nada)
+
+```
+Leia AGENTS.md, README.md, docs/README.md, docs/arquitetura.md, docs/decisoes.md e o topo do CHANGELOG.md. Depois rode `npm run typecheck` e `npx vitest run`.
+Não altere nenhum arquivo. Me devolva: (1) um resumo de como o projeto está organizado, (2) o estado dos testes e do typecheck, (3) qualquer inconsistência que encontrar entre a documentação e o código.
+```
+
+## Parte 1 — C3: comentários com @menções e histórico de atividade
+
+```
+Implemente a etapa C3 do Aero: comentários com @menções e histórico de atividade, para cartões do quadro e para incidentes.
+
+Já existe: a tabela única `comments` (packages/db/src/schema/board.ts), `activity_log` (sharing.ts), e em @aero/board as funções `handlesFor` e `parseMentions`.
+
+Entregue:
+- API (apps/api): listar, criar, editar (só o autor) e apagar (autor ou quem gerencia o site) comentários de um cartão ou incidente. Permissões checadas no servidor: ver exige `board.view` (cartão) ou `incidents.view` (incidente); comentar exige `incidents.comment` para incidentes e `board.edit` para cartões. Menções só resolvem para pessoas com acesso ao site.
+- Registrar no activity_log: cartão criado/movido/concluído/arquivado, comentário criado, incidente resolvido/reaberto.
+- Web: no cartão aberto (components/board/card-sheet.tsx), uma seção "Comentários" com autocomplete de @menção e uma aba "Histórico". Comentário do Claude com o selo laranja do Claude.
+- Menção gera notificação para a pessoa mencionada (use @aero/notify; push pode continuar só no log enquanto não houver VAPID).
+- Modo demonstração (NEXT_PUBLIC_DEMO=1) também funcionando, em memória.
+- Testes para as regras de permissão e de menção.
+
+Siga o design system e confira em 390 px e 1280 px. Atualize CHANGELOG, docs/permissoes-e-compartilhamento.md e docs/decisoes.md. Pare e resuma ao terminar.
+```
+
+## Parte 2 — Conectores I: uptime HTTP real + coleta agendada
+
+```
+Torne real o primeiro conector do Aero: uptime HTTP, com coleta agendada pelo worker.
+
+Já existe: packages/connectors (interface comum + conector HTTP testado), as tabelas integrations/resources/metrics (bruto 7 dias) e os resumos por hora metrics_hourly (90 dias), e a fila `collect` no apps/worker.
+
+Entregue:
+- Tela "Conectar" → "Uptime HTTP": cadastrar até N endpoints (URL, intervalo, status esperado, timeout) vinculados a um site. Configuração salva com @aero/crypto quando houver cabeçalhos/segredos.
+- Worker: agendador que enfileira cada integração no intervalo dela (BullMQ job schedulers), executa o conector e grava em `metrics` (latência, status, up/down) e o estado em `resources`.
+- Visão geral: para o provedor "Uptime HTTP", usar os dados reais do banco em vez do mock (os outros provedores continuam no mock por enquanto). Esfera, KPIs e gráfico de latência refletem os dados reais.
+- Testes: agendamento, gravação de métricas e transição up→down.
+
+Não use rede externa nos testes (mock do fetch). Atualize CHANGELOG, docs/arquitetura.md e docs/desenvolvimento.md. Pare e resuma.
+```
+
+## Parte 3 — Conectores I: AWS e Cloudflare (somente leitura) · feita em 27/11 (com Supabase)
+
+```
+Implemente os conectores AWS e Cloudflare do Aero, somente leitura.
+
+- AWS: descoberta de EC2, RDS, Lambda, ALB e custo do mês (Cost Explorer), métricas do CloudWatch (CPU, latência, erros 5xx). Credenciais: access key de um usuário IAM com política só-leitura. Documente a política IAM mínima em docs/.
+- Cloudflare: zonas, requisições, cache hit, erros e ameaças via GraphQL Analytics, com token de API só-leitura.
+- Credenciais digitadas na tela "Conectar", criptografadas com @aero/crypto. Se algum provedor precisar de arquivo (certificado/CA), leia o CAMINHO de uma variável do .env apontando para `secrets/` — nunca abra nem leia a pasta secrets/ você mesmo.
+- Worker coleta no intervalo de cada integração; erros de credencial aparecem no card do provedor com mensagem clara.
+- Visão geral usa os dados reais desses dois provedores; o resto continua no mock.
+- Testes com respostas de API gravadas (fixtures), sem rede.
+
+Atualize CHANGELOG e docs. No resumo, liste exatamente quais credenciais e permissões eu preciso criar em cada provedor. Pare.
+```
+
+## Parte 4 — Alertas e Web Push · feita em 30/11
+
+```
+Implemente alertas e Web Push no Aero.
+
+- Regras de alerta (tabela alert_rules): por recurso ou tipo de recurso, métrica, condição, duração e gravidade. Regras padrão sensatas por provedor (ex.: HTTP fora do ar 2 checagens seguidas = crítico; CPU > 85% por 10 min = atenção). Tela para ver/editar regras por site.
+- Fila `evaluate-alerts` no worker: abre, atualiza e resolve incidentes sem duplicar.
+- Web Push com VAPID: service worker do PWA, inscrição em Conta → Notificações, envio respeitando as preferências por site e a gravidade mínima (@aero/notify já decide quem recebe). Gere as chaves com um comando documentado e grave só no .env.
+- Cartão automático do Claude no quadro quando o incidente atende a configuração do site (função shouldAutoCreateCard já existe).
+- Concluir o cartão do incidente resolve o incidente (já existe); garanta que funciona com incidentes reais.
+- Testes para avaliação de regras, deduplicação e fan-out de push.
+
+Atualize CHANGELOG e docs. Pare e resuma, incluindo como testar o push no iPhone (PWA instalado).
+```
+
+### Google Agenda (✅ 30/11, veja docs/notificacoes.md)
+
+Ideia do dono (26/11): levar para o Google Agenda, automaticamente, o que é **longo ou urgente**. Exemplos: um incidente crítico aberto vira um bloco "agora", um prazo de cartão vira um evento, uma janela de manutenção ou uma renovação de SSL/domínio vira um lembrete. Seria um canal a mais em `@aero/notify`, ao lado do push, com regra por site do que vai para a agenda. Login Google com escopo só de eventos (`calendar.events`), um calendário próprio "Aero" e o evento atualizado/removido quando o incidente fecha. Feito em 30/11 com o escopo menor `calendar.app.created` (só o calendário "Aero"), incidentes e prazos de cartões. Renovação de SSL/domínio entra quando houver o dado de validade.
+
+## Parte 5 — Conectores II: Azure, Supabase, MongoDB Atlas, Render (Render ✅ 30/11)
+
+```
+Implemente os conectores Azure, MongoDB Atlas e Render no Aero (o Supabase já entrou na Parte 3), somente leitura, seguindo o mesmo padrão dos conectores AWS/Cloudflare.
+
+- Render: considere o plano free que "dorme" após 15 min ocioso — estado "Dormindo" (verde apagado), sem gerar alerta, como já previsto no design.
+- Atlas: métricas do cluster e alerta quando o cluster para de enviar métricas.
+- Supabase (já feito): falta só conexões e tamanho do banco, se houver como ler sem a senha do banco.
+- Azure: App Service, VMs e custo.
+- ✅ 01/12: a Visão geral não usa mais apps/web/lib/mock.ts fora do modo demonstração (provedores, incidentes, custos, tráfego, diagnóstico).
+- Testes com fixtures, sem rede.
+
+Atualize CHANGELOG e docs; liste as credenciais mínimas de cada provedor. Pare.
+```
+
+### GitHub no quadro (✅ 01/12, token só de leitura lido a cada 1 min; GitHub App com webhook fica para a Parte 7)
+
+## Parte 6 — Claude: MCP próprio e ações com aprovação (tela e configurações ✅ 30/11; falta o diagnóstico)
+
+```
+Implemente a fase 5 do Aero conforme docs/claude-integration.md (leia o documento inteiro antes).
+
+- packages/mcp (`aero-mcp`) com as ferramentas descritas, tetos de tokens, seleção de campos, respostas determinísticas e isolamento por organização.
+- Diagnóstico de incidente no worker usando a API do Claude com o MCP, com fontes oficiais obrigatórias e saída estruturada.
+- `propose_action` só cria registro em ai_actions; execução apenas após aprovação humana na UI ou no push, com credenciais de escrita separadas.
+- Orçamento de IA por organização e registro de uso.
+- Testes do MCP (contratos, tetos, isolamento) e do fluxo proposta → aprovação → execução.
+
+A chave da API é de cada conta (decisão de 30/11): a pessoa cadastra a própria chave do console.anthropic.com numa tela da conta, cifrada com @aero/crypto como as chaves de nuvem, testada antes de salvar e nunca devolvida. Sem chave, o Claude fica desligado para aquela conta. Num site compartilhado, cada diagnóstico usa a chave de quem pede. O diagnóstico automático é opcional por pessoa (desligado por padrão), mostra uma estimativa de custo por mês antes de ligar e tem teto mensal em dólares. Atualize CHANGELOG e docs. Pare e resuma.
+```
+
+## Parte 7 — Lançamento pessoal
+
+```
+(01/12 já feito: limites de requisição no login e na API, cabeçalhos de segurança, pool do Supabase.) Prepare o Aero para uso pessoal em produção: deploy (proponha opções com custo), HTTPS, backups do Postgres com teste de restauração, rotação de MASTER_KEY, cabeçalhos de segurança, rate limit na API e no login, logs e monitoramento do próprio Aero.
+Comece me apresentando um plano com as opções de hospedagem e custos; não execute nada externo antes da minha aprovação.
+```
