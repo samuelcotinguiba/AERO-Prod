@@ -1,0 +1,29 @@
+{
+  "name": "@aero/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file=../../.env src/server.ts",
+    "start": "tsx --env-file=../../.env src/server.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "seed": "tsx --env-file=../../.env src/seed.ts",
+    "keys:audit": "tsx --env-file=../../.env src/keys.ts audit",
+    "keys:rotate": "tsx --env-file=../../.env src/keys.ts rotate"
+  },
+  "dependencies": {
+    "@aero/ai": "*",
+    "@aero/board": "*",
+    "@aero/connectors": "*",
+    "@aero/crypto": "*",
+    "@aero/db": "*",
+    "@aero/notify": "*",
+    "@aero/permissions": "*",
+    "@better-auth/passkey": "^1.7.28",
+    "@fastify/cors": "^11.4.3",
+    "better-auth": "^1.7.28",
+    "fastify": "^5.12.8",
+    "zod": "^4.6.7"
+  }
+}
