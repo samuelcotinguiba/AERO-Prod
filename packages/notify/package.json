@@ -1,0 +1,25 @@
+{
+  "name": "@aero/notify",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./alerts": "./src/alerts.ts",
+    "./calendar": "./src/calendar.ts",
+    "./maintenance": "./src/maintenance.ts",
+    "./mailer": "./src/mailer.ts",
+    "./push": "./src/push.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aero/permissions": "*",
+    "web-push": "^3.6.7"
+  },
+  "devDependencies": {
+    "@types/web-push": "^3.6.4"
+  }
+}
