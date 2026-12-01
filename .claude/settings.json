@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./secrets/**)",
+      "Edit(./secrets/**)",
+      "Bash(*secrets/*)",
+      "Bash(*secrets *)",
+      "Bash(*/secrets)",
+      "Read(./.env)",
+      "Edit(./.env)",
+      "Read(./**/.env)",
+      "Edit(./**/.env)",
+      "Bash(* .env)",
+      "Bash(* .env *)",
+      "Bash(*/.env)",
+      "Bash(*/.env *)",
+      "Bash(*<.env*)",
+      "Bash(*>.env*)"
+    ]
+  },
+  "sandbox": {
+    "filesystem": {
+      "denyRead": ["./secrets"],
+      "denyWrite": ["./secrets"]
+    }
+  }
+}

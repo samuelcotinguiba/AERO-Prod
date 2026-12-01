@@ -1,0 +1,33 @@
+{
+  "name": "aero-platform",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:migrate": "npm run migrate -w @aero/db",
+    "db:seed": "npm run seed -w @aero/api",
+    "db:status": "npm run status -w @aero/db",
+    "db:backup": "bash packages/db/scripts/backup.sh",
+    "keys:audit": "npm run keys:audit -w @aero/api",
+    "keys:rotate": "npm run keys:rotate -w @aero/api",
+    "env:check": "node scripts/env.mjs",
+    "env:sync": "node scripts/env.mjs sync",
+    "push:keys": "node scripts/push-keys.mjs"
+  },
+  "packageManager": "npm@11.20.0",
+  "devDependencies": {
+    "@types/node": "^26.6.10",
+    "tsx": "^4.23.15",
+    "turbo": "^2.11.13",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

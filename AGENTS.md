@@ -1,0 +1,49 @@
+# AGENTS.md — regras do projeto Aero (para qualquer agente: Codex, Claude Code etc.)
+
+Aero é um monitor de infraestrutura multi-cloud: painel único (AWS, Azure, Cloudflare, Supabase, MongoDB Atlas, Render, uptime HTTP), alertas push no celular (PWA), sites compartilhados com amigos/colaboradores, quadro kanban por site e diagnóstico pelo Claude com ações só após aprovação humana.
+
+Leia antes de mexer: `README.md`, `docs/README.md`, `docs/arquitetura.md`, `docs/decisoes.md` e o topo do `CHANGELOG.md`.
+
+## Regras fixas
+
+1. **Pasta `secrets/` é proibida.** Nunca leia, liste, copie, abra ou imprima nada dentro de `secrets/`. Ela guarda certificados e credenciais reais. Referencie os arquivos só **pelo caminho** em variáveis do `.env` (ex.: `AWS_CA_PATH=./secrets/aws-ca.pem`). O app lê o conteúdo em tempo de execução, o agente não.
+2. **Não abra nem edite o `.env`** (bloqueado em `.claude/settings.json`). Só o dono edita. Para saber o que falta, use `npm run env:check` (mostra só nomes); para acrescentar nomes novos, coloque-os no `.env.example` e rode `npm run env:sync`. Nunca imprima valores. Credenciais digitadas pelo usuário na tela "Conectar" vão para o banco criptografadas com `@aero/crypto` (envelope), nunca para arquivos.
+3. **Regra da casa:** toda etapa nova atualiza o `CHANGELOG.md` (entrada no topo, em português, linguagem simples) e os documentos de `docs/` que ela muda. Decisões de produto ou técnicas novas entram em `docs/decisoes.md`.
+4. **Uma parte por vez.** Termine a parte pedida, rode as checagens e pare com um resumo. Não comece a próxima sem o usuário pedir.
+5. **Não faça commit, push nem apague dados** sem o usuário pedir.
+6. Interface e textos para o usuário **em português do Brasil**. Código, nomes e comentários técnicos podem ser em inglês.
+
+## Stack e comandos
+
+- Monorepo npm workspaces + Turborepo, TypeScript ponta a ponta, Node 22+ (roda em Node 26).
+- `apps/web` Next.js 16 (PWA). **Atenção:** é uma versão nova com mudanças. Leia `apps/web/AGENTS.md` e a doc em `node_modules/next/dist/docs/` antes de usar APIs do Next.
+- `apps/api` Fastify + Better Auth · `apps/worker` BullMQ (cliente `ioredis` pronto, ESM) · `packages/db` Drizzle + PostgreSQL/TimescaleDB · `packages/permissions`, `packages/board`, `packages/notify`, `packages/connectors`, `packages/crypto`.
+
+```bash
+npm run db:up        # Docker: Postgres/Timescale na porta 5433 (a 5432 é de um Postgres local), Redis 6379
+npm run db:migrate   # migrations + agregado metrics_5m
+npm run db:seed      # sites/pessoas/quadros de teste na conta teste@aero.local
+npm run dev          # web :3000 · api :4000 · worker
+npx vitest run       # testes
+npm run typecheck    # typecheck de todos os pacotes
+```
+
+Modo demonstração sem banco: `NEXT_PUBLIC_DEMO=1 AUTH_OPTIONAL=1 npx next dev -p 3001` em `apps/web`.
+
+Conta de teste: `teste@aero.local` / `Teste-Aero-123!` (João, Ana e Bruno do seed usam a mesma senha).
+
+## Padrões que já existem (siga, não reinvente)
+
+- **Permissões por site** sempre checadas no servidor com `@aero/permissions` (`guard(...)` nas rotas). A UI só esconde; quem barra é a API.
+- **Consultas ao banco:** as independentes vão juntas em `Promise.all`, nunca uma atrás da outra. Com o banco na internet cada rodada custa ~200 ms. `accessFor` já traz `organizationId`; não busque o site de novo.
+- **Migrações** novas em `packages/db/migrations/NNNN_nome.sql` + schema Drizzle em `packages/db/src/schema/`.
+- **Testes** com Vitest ao lado do código (`*.test.ts`). Toda regra de negócio nova ganha teste.
+- **Design system "Arctic Terminal"** (`docs/design-system.md`): Mint = sistema vivo, **Ember `#FF784F` = precisa de você** (incidentes, Aprovar, foco), âmbar = atenção. Superfícies de vidro, bolhas, transição "pilha de vidro". Sem cores fora da paleta. Funciona no celular (390 px) e no desktop.
+- Dados de exemplo da Visão geral ficam em `apps/web/lib/mock.ts`, ligados aos sites pelo slug (`loja`, `blog`, `saas`) até cada conector virar real.
+
+## Ao terminar cada parte
+
+1. `npm run typecheck` e `npx vitest run` passando.
+2. Se mexeu em tela: conferir em 390 px e 1280 px.
+3. CHANGELOG + docs atualizados.
+4. Resumo curto para o usuário: o que mudou, o que foi testado, o que ficou pendente e o que precisa dele (ex.: uma credencial em `secrets/`).
