@@ -2,6 +2,7 @@
 
 import { ArrowLeft, ArrowRight, CircleCheck, CircleDot, ExternalLink, Eye, History, LoaderCircle, Repeat, Sparkles, SquareKanban, type LucideIcon } from "lucide-react";
 import Link from "next/link";
+import { NotificationBell } from "@/components/notification-bell";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ThreadPanel } from "@/components/comments/thread-panel";
@@ -50,9 +51,12 @@ export function IncidentView({ d }: { d: IncidentDetail }) {
 
   return (
     <>
-      <Link href="/incidentes" className="inline-flex w-fit items-center gap-1.5 text-[12px] font-medium text-ink-soft hover:text-ink">
-        <ArrowLeft className="size-3.5" /> Incidentes
-      </Link>
+      <div className="relative z-30 flex items-center justify-between gap-3">
+        <Link href="/incidentes" className="inline-flex w-fit items-center gap-1.5 text-[12px] font-medium text-ink-soft hover:text-ink">
+          <ArrowLeft className="size-3.5" /> Incidentes
+        </Link>
+        <NotificationBell />
+      </div>
 
       {/* What happened */}
       <section className={`glass relative flex flex-col gap-4 p-4 sm:p-5 ${live && d.severity === "critical" ? "border-ember/30" : ""}`} aria-labelledby="inc-title">

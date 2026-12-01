@@ -3,7 +3,8 @@
 import { ArrowRight, Bell, CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { bellItems } from "@/lib/bell";
+import { api } from "@/lib/api";
+import { bellItems, fromApi, type ApiIncidentRow } from "@/lib/bell";
 import type { Incident } from "@/lib/mock";
 import { CircleAlert, Info, TriangleAlert } from "lucide-react";
 
@@ -25,7 +26,24 @@ const STATE_PT = { open: "aberto", acknowledged: "visto", resolved: "resolvido" 
  * The bell: a small panel with the 3–4 most urgent incidents (each opens its page) and a link to all
  * of them. The dot means something is still open.
  */
-export function NotificationBell({ incidents, allHref }: { incidents: Incident[]; allHref: string }) {
+export function NotificationBell({ incidents: given, allHref = "/incidentes" }: { incidents?: Incident[]; allHref?: string }) {
+  // Pages other than the overview don't load incidents: the bell fetches its own (open + last 24 h), every minute.
+  const [fetched, setFetched] = useState<Incident[]>([]);
+  useEffect(() => {
+    if (given) return;
+    let alive = true;
+    const load = () =>
+      api<{ incidents: ApiIncidentRow[] }>("/api/me/incidents?status=live&days=1")
+        .then((r) => alive && setFetched(fromApi(r.incidents ?? [])))
+        .catch(() => undefined);
+    load();
+    const t = setInterval(load, 60_000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [given]);
+  const incidents = given ?? fetched;
   const [open, setOpen] = useState(false);
   // Phones: the panel spans the screen just below the bell (fixed), so it never covers the page title.
   const [top, setTop] = useState(64);

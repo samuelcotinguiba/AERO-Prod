@@ -135,7 +135,7 @@ Sem provedor configurado, todo e-mail (confirmação, nova senha, convite, resum
 ## Testes e checagens
 
 ```bash
-npx vitest run                 # todos os testes (266 hoje)
+npx vitest run                 # todos os testes (267 hoje)
 npm run typecheck              # tsc em todos os pacotes
 cd apps/web && npx next build  # build de produção do front
 ```

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { IncidentChart } from "@/components/incidents/incident-chart";
+import { NotificationBell } from "@/components/notification-bell";
 import { Severity, StatusPill } from "@/components/status";
 import { PROVIDER_NAME } from "@/lib/incidents-server";
 import { getResource } from "@/lib/resources-server";
@@ -20,9 +21,12 @@ export default async function ResourcePage({ params }: { params: Promise<{ id: s
 
   return (
     <AppShell active="resources" transitionKey={`res-${r.id}`}>
-      <Link href="/recursos" className="inline-flex w-fit items-center gap-1.5 text-[12px] font-medium text-ink-soft hover:text-ink">
-        <ArrowLeft className="size-3.5" /> Recursos
-      </Link>
+      <div className="relative z-30 flex items-center justify-between gap-3">
+        <Link href="/recursos" className="inline-flex w-fit items-center gap-1.5 text-[12px] font-medium text-ink-soft hover:text-ink">
+          <ArrowLeft className="size-3.5" /> Recursos
+        </Link>
+        <NotificationBell />
+      </div>
 
       <section className={`glass flex flex-col gap-3 p-4 sm:p-5 ${open.length ? "border-ember/30" : ""}`} aria-labelledby="res-title">
         <header className="flex flex-wrap items-start justify-between gap-3">

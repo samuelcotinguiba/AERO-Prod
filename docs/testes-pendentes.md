@@ -57,6 +57,7 @@ Outros casos:
 - [ ] Busca ⌘K: digitar o código de um cartão (TARC-3) e abrir o cartão direto no Quadro.
 - [ ] Menu lateral: nome da conta, número de sites e integrações, e "última coleta há X".
 - [ ] Gráfico 24 h: um pico ou uma queda aparece no bloco de 10 min certo (passe o mouse: o balão mostra "02:30–02:40"). Para isso, é preciso ter pelo menos um endereço no Uptime HTTP.
+- [ ] Sino em outra tela (Quadro, Incidentes, detalhe de um incidente): aparece no topo e abre a lista
 - [ ] Sino: abre a lista com até 4 incidentes por prioridade; clicar num deles abre o incidente; "Ver todos" abre Incidentes.
 - [ ] Tocar no globo: alterna entre % no ar e provedores ok, e a escolha continua depois de recarregar.
 - [ ] Clicar no cartão Render, Cloudflare ou AWS: abre Recursos só daquele provedor.

@@ -2,6 +2,12 @@
 
 Organizado por etapa. Datas em 2026.
 
+## Sino em todas as páginas · 01/12
+
+- O **sino** aparece no topo de todas as telas: Quadro, Incidentes, Recursos, Alertas, Integrações, Sites, Conta e Claude, além dos detalhes de incidente e de recurso, ao lado do "← Voltar".
+- Fora da Visão geral, ele busca sozinho os incidentes (abertos e das últimas 24 h) e atualiza a cada minuto. A bolinha laranja aparece quando há algo aberto.
+- A janelinha é a mesma: até 4 incidentes por prioridade, cada um abre o seu, e "Ver todos" leva a Incidentes. O cabeçalho das telas passou a ficar por cima do conteúdo, para a janelinha não abrir atrás dos cartões.
+
 ## Manutenção e proteções · 01/12
 
 - **Janela de manutenção (Alertas → Manutenção):**
