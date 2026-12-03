@@ -12,6 +12,7 @@ import { registerCalendarRoutes } from "./routes/calendar";
 import { registerGithubRoutes } from "./routes/github";
 import { registerMaintenanceRoutes } from "./routes/maintenance";
 import { registerOverviewRoutes } from "./routes/overview";
+import { registerReportRoutes } from "./routes/report";
 import { registerCommentRoutes } from "./routes/comments";
 import { registerIncidentRoutes } from "./routes/incidents";
 import { registerIntegrationRoutes } from "./routes/integrations";
@@ -99,6 +100,7 @@ registerCalendarRoutes(app, db, auth);
 registerGithubRoutes(app, db, auth);
 registerOverviewRoutes(app, db, auth);
 registerMaintenanceRoutes(app, db, auth);
+registerReportRoutes(app, db, auth);
 
 // Example of a protected route: resolves the session from the cookie.
 app.get("/api/me", async (request, reply) => {
