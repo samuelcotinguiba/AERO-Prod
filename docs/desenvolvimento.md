@@ -24,6 +24,8 @@ npm run dev                   # web :3000 · api :4000 · worker
 | Postgres + TimescaleDB (Docker) | **5433** | `docker-compose.yml` |
 | Redis (Docker) | 6379 | `docker-compose.yml` |
 
+Os dois contêineres têm `restart: unless-stopped`: voltam sozinhos quando o Docker reinicia e só param com `npm run db:down`. Deixe o Docker Desktop abrindo no login (Configurações → General → *Start Docker Desktop when you sign in*), porque o worker depende do Redis local.
+
 O Postgres do Docker usa a porta **5433** porque a 5432 costuma estar ocupada por um Postgres instalado no Mac; nessa porta as conexões iam para o banco errado ("role aero does not exist").
 
 ## Dados de teste no banco (`npm run db:seed`)
