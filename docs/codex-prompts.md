@@ -98,6 +98,13 @@ Atualize CHANGELOG e docs; liste as credenciais mínimas de cada provedor. Pare.
 
 ### GitHub no quadro (✅ 01/12, token só de leitura lido a cada 1 min; GitHub App com webhook fica para a Parte 7)
 
+### Ideia guardada (03/12): tráfego, IPs e abuso, sempre por API e sem código no site
+
+- **Render grátis:** a API só dá o volume de requisições por status (`/v1/metrics/http-requests`), sem IPs. Com isso dá para fazer o **alerta de pico** (requisições ou 4xx/5xx muito acima do normal) sem acordar o serviço. Antes, confirmar que o Render grátis informa as séries (`npm run status -w @aero/db -- --integracoes`).
+- **IPs e abuso:** os logs de requisição do Render (`/v1/logs?type=request`, com o IP no texto da linha) só existem no workspace **Pro**, com limite de 30 chamadas por minuto e 100 linhas cada.
+- **Caminho recomendado:** domínio próprio com a **Cloudflare grátis** na frente do Render e leitura pela API de Analytics da Cloudflare (IPs que mais acessam, países, páginas, erros), com token "Zone Analytics: Read".
+- O dono escolheu deixar para depois.
+
 ## Parte 6 — Claude: MCP próprio e ações com aprovação (tela e configurações ✅ 30/11; falta o diagnóstico)
 
 ```

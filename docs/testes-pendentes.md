@@ -63,6 +63,15 @@ Outros casos:
 - [ ] Clicar no cartão Render, Cloudflare ou AWS: abre Recursos só daquele provedor.
 - [ ] Desligar o worker por mais de 15 min: o ponto fica âmbar ("sem coleta há…").
 
+## Relatório do mês (03/12)
+
+- [ ] Incidentes → **Relatório do mês** abre o relatório do site escolhido; o botão na página do site também.
+- [ ] Os números batem com o que você viu no mês: incidentes, % no ar e cartões concluídos.
+- [ ] As setas trocam de mês, e o mês corrente aparece como "parcial".
+- [ ] **Imprimir / PDF** gera uma página branca, sem menu, sem botões e sem bloco cortado ao meio.
+- [ ] A tela fica boa no celular (390 px) e no computador (1280 px). **Isso ainda não foi conferido**: o Docker estava desligado.
+- [ ] Alguém só com acesso ao quadro vê só o bloco Quadro.
+
 ## Manutenção e proteções (01/12)
 
 - [ ] Alertas → Manutenção → "1 h": a Visão geral mostra "em manutenção até…", e Encerrar agora tira o aviso.

@@ -117,3 +117,6 @@ Formato: decisão · por quê · alternativa descartada. Datas em 2026.
 | 01/12 | Cartão arquivado é apagado de vez 30 dias depois (com comentários); a agenda segue os mesmos 30 dias para histórico e prazos vencidos | o pedido do dono: não acumular o que já foi resolvido | guardar arquivados para sempre |
 | 01/12 | "Os meus" na Agenda inclui cartões sem responsável | num quadro pessoal ninguém se atribui, e o prazo sumia da agenda | só atribuídos a mim |
 | 30/11 | Banco e servidor na mesma região (sugestão: São Paulo, sa-east-1) | a distância até o banco dominava o tempo das telas | manter us-west-2 |
+| 03/12 | Relatório do mês vira PDF pela impressão do navegador (`@media print`), sem gerar PDF no servidor | sem dependência pesada (Chromium/PDF) na API; o navegador já salva como PDF no celular e no computador | gerar PDF no servidor |
+| 03/12 | Disponibilidade do relatório pelo agregado por hora (`metrics_hourly`), ponderada pelas checagens | o agregado fica 90 dias, e o bruto só 7; o tempo fora do ar é uma estimativa na resolução das checagens | ler o bruto (só 7 dias) |
+| 03/12 | Mês do relatório contado no horário de Brasília (UTC−3) | o dono e os sites estão no Brasil; um incidente às 22 h do dia 31 pertence ao mês certo | mês em UTC |

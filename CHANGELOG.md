@@ -2,6 +2,24 @@
 
 Organizado por etapa. Datas em 2026.
 
+## Banco local sempre de pé · 03/12
+
+- O Postgres e o Redis do Docker passaram a **voltar sozinhos** quando o Docker reinicia (`restart: unless-stopped`). Só param com `npm run db:down`.
+- O Docker Desktop deste Mac agora abre sozinho no login, sem abrir a janela.
+- **Ideia guardada para depois:** alerta de pico de requisições e lista de IPs, sempre por API. Os detalhes estão em `docs/codex-prompts.md`.
+
+## Relatório do mês por site · 03/12
+
+- **Nova tela Relatório** (`/relatorio`): um resumo do mês de cada site, aberto por **Incidentes → Relatório do mês** ou pelo botão na página do site.
+  - **Disponibilidade:** % no ar e tempo fora do ar (aproximado, pelas checagens) do site e de cada endereço do Uptime HTTP, do pior para o melhor;
+  - **Incidentes:** total, críticos e de atenção, quantos ainda estão abertos, tempo médio até resolver e o mais longo, além dos 10 mais recentes, cada um com link;
+  - **Quadro:** cartões criados, concluídos no mês e atrasados agora;
+  - **Manutenção:** quantas janelas e quantas horas de alertas silenciados.
+- **Meses:** setas para o mês anterior e o seguinte, contados no horário de Brasília. O mês corrente aparece como "parcial, até…". Há dados de disponibilidade dos últimos 90 dias (o que o Aero guarda por hora).
+- **Imprimir / PDF:** abre a impressão do navegador ("Salvar como PDF"), com papel branco, sem menu, bolhas nem botões, e sem cortar um bloco ao meio.
+- **Permissões:** cada bloco só aparece para quem pode vê-lo. Disponibilidade exige ver métricas, Incidentes e Manutenção exigem ver incidentes, e Quadro exige ver o quadro. O corte é feito na API.
+- **API nova:** `GET /api/sites/:id/report?month=AAAA-MM`.
+
 ## Sino em todas as páginas · 01/12
 
 - O **sino** aparece no topo de todas as telas: Quadro, Incidentes, Recursos, Alertas, Integrações, Sites, Conta e Claude, além dos detalhes de incidente e de recurso, ao lado do "← Voltar".

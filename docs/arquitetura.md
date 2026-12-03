@@ -72,6 +72,8 @@
 
 **Visão geral:** só dados reais fora do modo demonstração. O gráfico de tráfego lê `GET /api/me/traffic` (somas de `metrics_hourly` de `cf/render/supabase/http.requests` e o pior p95 de `http.latency_ms`, em 24 h, blocos de 10 min com o pico de latência e as quedas (`http.up = 0`) lidos de `metrics`; em 7 e 30 dias, blocos de 6 h ou 1 dia no horário de Brasília). A busca usa `GET /api/me/search`, e o menu lateral, `GET /api/me/summary` (conta, contagens e última coleta). Tudo é cortado por permissão no servidor.
 
+**Relatório do mês:** a tela `/relatorio` lê `GET /api/sites/:id/report?month=AAAA-MM`. A disponibilidade sai de `metrics_hourly` (`http.up`, média ponderada pelo número de checagens). Os incidentes vêm de `incidents`, os cartões concluídos do histórico (`card.completed`) e as horas de manutenção das janelas cortadas no mês. As contas puras ficam em `apps/api/src/report-view.ts`, com testes. O mês é contado no horário de Brasília. Cada bloco volta `null` sem a permissão correspondente (`metrics.view`, `incidents.view` ou `board.view`). Para imprimir, usa-se o `@media print` de `globals.css`.
+
 **Google Agenda:** cada pessoa conecta a própria conta em Conta → Agenda (`/api/me/calendar`, escopo `calendar.app.created`: só o calendário "Aero" que o próprio Aero cria). O worker, a cada 2 min, compara os incidentes abertos e os prazos dos cartões que a pessoa pode ver com o que já está na agenda (`calendar_events`) e cria, atualiza ou remove. Detalhes em [notificacoes.md](notificacoes.md#google-agenda).
 
 **Resumo por e-mail:** worker agenda `digest` diário (8h) e semanal (segunda, 8h), horário de Brasília → um e-mail por pessoa, só com os sites dela.
