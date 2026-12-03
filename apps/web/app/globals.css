@@ -561,3 +561,45 @@ textarea {
     opacity: 0.6;
   }
 }
+
+/* Printing (monthly report → "Salvar como PDF"): white paper, dark ink, no menu, bubbles or buttons. */
+@media print {
+  :root {
+    --color-bg: #ffffff;
+    --color-surface: #ffffff;
+    --color-raised: #f3f5f4;
+    --color-line: #d5dcd9;
+    --color-ink: #111816;
+    --color-ink-soft: #3c4a46;
+    --color-ink-faint: #5d6b67;
+  }
+  body {
+    background: #fff !important;
+  }
+  aside,
+  nav,
+  .no-print,
+  [aria-hidden="true"].fixed,
+  button[aria-haspopup="dialog"] {
+    display: none !important;
+  }
+  .glass {
+    background: #fff !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    border: 1px solid var(--color-line) !important;
+  }
+  .glass::before,
+  .glass::after {
+    display: none !important;
+  }
+  .report-block {
+    break-inside: avoid;
+  }
+  main {
+    animation: none !important;
+  }
+  a {
+    text-decoration: none;
+  }
+}

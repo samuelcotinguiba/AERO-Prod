@@ -1,4 +1,4 @@
-import { Activity, Bell, CircleCheck } from "lucide-react";
+import { Activity, Bell, CircleCheck, FileBarChart } from "lucide-react";
 import Link from "next/link";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { IncidentCard } from "@/components/incident-card";
@@ -58,9 +58,14 @@ export default async function IncidentsPage({ searchParams }: { searchParams: Pr
         {status !== "open" ? (
           <LinkTabs label="Período" items={PERIODS.map((p) => ({ href: href({ dias: p === 7 ? null : String(p) }), label: p === 1 ? "24 h" : `${p} dias`, on: p === days }))} />
         ) : null}
-        <Link href={selected ? `/alertas?site=${selected}` : "/alertas"} className="ml-auto inline-flex items-center gap-1 text-[12px] font-medium text-ink-soft hover:text-ink">
-          <Bell className="size-3.5" /> Regras de alerta
-        </Link>
+        <span className="ml-auto flex items-center gap-3">
+          <Link href={selected ? `/relatorio?site=${selected}` : "/relatorio"} className="inline-flex items-center gap-1 text-[12px] font-medium text-ink-soft hover:text-ink">
+            <FileBarChart className="size-3.5" /> Relatório do mês
+          </Link>
+          <Link href={selected ? `/alertas?site=${selected}` : "/alertas"} className="inline-flex items-center gap-1 text-[12px] font-medium text-ink-soft hover:text-ink">
+            <Bell className="size-3.5" /> Regras de alerta
+          </Link>
+        </span>
       </section>
 
       {!sites.length ? (

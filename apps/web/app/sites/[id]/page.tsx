@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Clock, MailWarning, Pencil, RotateCw, SquareKanban, Trash2, UserPlus, X } from "lucide-react";
+import { ArrowLeft, Clock, MailWarning, Pencil, RotateCw, SquareKanban, Trash2, UserPlus, X, FileBarChart } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
@@ -204,6 +204,9 @@ export default function SitePeoplePage() {
         <ArrowLeft className="size-3.5" /> sites
       </Link>
       <PageHeader eyebrow={data?.site.url?.replace(/^https?:\/\//, "") ?? "site"} title={data?.site.name ?? "…"}>
+        <Link href={`/relatorio?site=${id}`} className="btn btn-ghost">
+          <FileBarChart className="size-4" /> Relatório do mês
+        </Link>
         <Link href={`/quadro?site=${id}`} className="btn btn-ghost">
           <SquareKanban className="size-4" /> Quadro
         </Link>
