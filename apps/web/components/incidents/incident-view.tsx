@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, CircleCheck, CircleDot, ExternalLink, Eye, History, LoaderCircle, Repeat, Sparkles, SquareKanban, type LucideIcon } from "lucide-react";
+import { ArrowLeft, CircleCheck, CircleDot, ExternalLink, Eye, History, LoaderCircle, Repeat, SquareKanban, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { NotificationBell } from "@/components/notification-bell";
 import { useRouter } from "next/navigation";
@@ -9,6 +9,7 @@ import { ThreadPanel } from "@/components/comments/thread-panel";
 import { Severity, StatusPill } from "@/components/status";
 import { ApiError, api } from "@/lib/api";
 import type { IncidentDetail } from "@/lib/incidents-server";
+import { DiagnosisPanel } from "./diagnosis-panel";
 import { IncidentChart } from "./incident-chart";
 
 const PROVIDER: Record<string, string> = { aws: "AWS", cloudflare: "Cloudflare", supabase: "Supabase", http: "Uptime HTTP", render: "Render", azure: "Azure", "mongodb-atlas": "MongoDB Atlas" };
@@ -204,22 +205,8 @@ export function IncidentView({ d }: { d: IncidentDetail }) {
           ) : null}
         </section>
 
-        {/* Claude (Parte 6) */}
-        <section className="glass flex flex-col gap-2 p-4 sm:p-5" aria-labelledby="ai-title">
-          <h2 id="ai-title" className="flex items-center gap-2 text-[15px] font-semibold text-ink">
-            <Sparkles className="size-4 text-ember" /> Diagnóstico do Claude
-          </h2>
-          {d.diagnosis ? (
-            <p className="whitespace-pre-line text-[13px] leading-relaxed text-ink-soft">{d.diagnosis}</p>
-          ) : (
-            <p className="text-[13px] text-ink-soft">Em breve: o Claude lê este resumo, consulta a documentação oficial do provedor e sugere a causa e os próximos passos, usando a chave de API da sua conta.</p>
-          )}
-          {d.can.ask ? (
-            <Link href="/claude" className="inline-flex w-fit items-center gap-1 text-[12px] font-medium text-ink-soft hover:text-ink">
-              Configurar a sua chave e o modelo <ArrowRight className="size-3.5" />
-            </Link>
-          ) : null}
-        </section>
+        {/* Claude (Parte 6a) */}
+        <DiagnosisPanel incidentId={d.id} initial={d.diagnosis} canAsk={d.can.ask} />
       </div>
 
       {/* Comments + history */}

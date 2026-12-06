@@ -17,18 +17,21 @@ Leia antes de mexer: `README.md`, `docs/README.md`, `docs/arquitetura.md`, `docs
 
 - Monorepo npm workspaces + Turborepo, TypeScript ponta a ponta, Node 22+ (roda em Node 26).
 - `apps/web` Next.js 16 (PWA). **Atenção:** é uma versão nova com mudanças. Leia `apps/web/AGENTS.md` e a doc em `node_modules/next/dist/docs/` antes de usar APIs do Next.
-- `apps/api` Fastify + Better Auth · `apps/worker` BullMQ (cliente `ioredis` pronto, ESM) · `packages/db` Drizzle + PostgreSQL/TimescaleDB · `packages/permissions`, `packages/board`, `packages/notify`, `packages/connectors`, `packages/crypto`.
+- `apps/api` Fastify + Better Auth · `apps/worker` BullMQ (cliente `ioredis` pronto, ESM) · `packages/db` Drizzle + PostgreSQL/TimescaleDB · `packages/permissions`, `packages/board`, `packages/notify`, `packages/connectors`, `packages/crypto`, `packages/ai` (Claude), `packages/mcp` (aero-mcp).
 
 ```bash
 npm run db:up        # Docker: Postgres/Timescale na porta 5433 (a 5432 é de um Postgres local), Redis 6379
 npm run db:migrate   # migrations + agregado metrics_5m
 npm run db:seed      # sites/pessoas/quadros de teste na conta teste@aero.local
 npm run dev          # web :3000 · api :4000 · worker
+npm run deploy:env   # gera os .env das VMs da Oracle (pergunta o que é novo, não mostra valores)
 npx vitest run       # testes
 npm run typecheck    # typecheck de todos os pacotes
 ```
 
 Modo demonstração sem banco: `NEXT_PUBLIC_DEMO=1 AUTH_OPTIONAL=1 npx next dev -p 3001` em `apps/web`.
+
+Produção (Oracle, duas VMs): passo a passo em `docs/deploy-oracle.md`; arquivos em `deploy/`. Na VM do app, atualizar é `./update.sh`.
 
 Conta de teste: `teste@aero.local` / `Teste-Aero-123!` (João, Ana e Bruno do seed usam a mesma senha).
 

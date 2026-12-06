@@ -3,7 +3,7 @@ import { sql } from "drizzle-orm";
 import { boolean, doublePrecision, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { organization, user } from "./auth";
 
-export const provider = pgEnum("provider", ["aws", "azure", "cloudflare", "supabase", "mongodb-atlas", "render", "http", "github"]);
+export const provider = pgEnum("provider", ["aws", "azure", "cloudflare", "supabase", "mongodb-atlas", "render", "http", "github", "oracle"]);
 export const health = pgEnum("health", ["healthy", "sleeping", "degraded", "down", "unknown"]);
 export const severity = pgEnum("severity", ["info", "warning", "critical"]);
 export const incidentStatus = pgEnum("incident_status", ["open", "acknowledged", "resolved"]);
@@ -62,6 +62,8 @@ export const resources = pgTable(
     lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     /** Last time the collector checked it (uptime scheduling). */
     lastCheckAt: timestamp({ withTimezone: true }),
+    /** When Aero first saw it (monthly report: "new"). Null for resources from before 06/12/2026. */
+    createdAt: timestamp({ withTimezone: true }).defaultNow(),
   },
   (t) => [uniqueIndex().on(t.integrationId, t.externalId), index().on(t.organizationId), index().on(t.kind)],
 );
@@ -277,6 +279,88 @@ export const aiUsage = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index().on(t.userId, t.createdAt.desc())],
+);
+
+/**
+ * One Claude diagnosis of an incident (Parte 6a). The API inserts it as `queued`; the worker claims it
+ * (`running`), runs Claude with the requester's own key and aero-mcp tools, and stores the structured
+ * answer in `result` (`done`) or a reason in `error` (`failed`). At most one live diagnosis per incident.
+ */
+export const aiDiagnoses = pgTable(
+  "ai_diagnoses",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    organizationId: orgId(),
+    incidentId: uuid()
+      .notNull()
+      .references(() => incidents.id, { onDelete: "cascade" }),
+    requestedBy: text().references(() => user.id, { onDelete: "set null" }),
+    /** manual | auto */
+    kind: text().notNull().default("manual"),
+    /** queued | running | done | failed */
+    status: text().notNull().default("queued"),
+    /** The validated answer, with sources marked verified or not (see @aero/ai diagnosis.ts). */
+    result: jsonb(),
+    /** Plain-language reason shown on screen when it failed (never the key, never a stack). */
+    error: text(),
+    model: text(),
+    turns: integer().notNull().default(0),
+    costUsd: doublePrecision().notNull().default(0),
+    createdAt: createdAt(),
+    startedAt: timestamp({ withTimezone: true }),
+    finishedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    index().on(t.incidentId, t.createdAt.desc()),
+    index("ai_diagnoses_queued").on(t.createdAt).where(sql`status = 'queued'`),
+    // Never two diagnoses of the same incident running at once (double click, two people).
+    uniqueIndex("ai_diagnoses_live_incident")
+      .on(t.incidentId)
+      .where(sql`status in ('queued', 'running')`),
+  ],
+);
+
+/**
+ * Excerpts of official provider docs that Claude cited in a diagnosis (Parte 6b). Served back by the
+ * `search_docs_cache` tool so a repeated question costs no new web search. Public documentation only
+ * (allowed domains), shared by every organization; the search query that found it is kept for matching
+ * and never returned. Expires after 7 days.
+ */
+export const docSnippets = pgTable(
+  "doc_snippets",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    /** aws | azure | cloudflare | supabase | mongodb-atlas | render (from the URL's domain) */
+    provider: text().notNull(),
+    url: text().notNull(),
+    title: text().notNull().default(""),
+    snippet: text().notNull(),
+    /** md5 of the snippet, so the same excerpt is stored once per URL. */
+    snippetHash: text().notNull(),
+    query: text().notNull().default(""),
+    fetchedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex().on(t.url, t.snippetHash), index().on(t.provider, t.expiresAt)],
+);
+
+/**
+ * Known provider limits and behaviors, each with the official page that states it (Parte 6b), served by
+ * `get_provider_limits`. Seeded by migration 0017 after checking every page; `checkedAt` says when.
+ */
+export const providerFacts = pgTable(
+  "provider_facts",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    provider: text().notNull(),
+    /** free | any | … */
+    plan: text().notNull(),
+    topic: text().notNull(),
+    fact: text().notNull(),
+    sourceUrl: text().notNull(),
+    checkedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [uniqueIndex().on(t.provider, t.plan, t.topic)],
 );
 
 /**

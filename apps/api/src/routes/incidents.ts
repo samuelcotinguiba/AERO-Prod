@@ -13,6 +13,7 @@ import { positionBetween } from "@aero/board";
 import type { Auth } from "../auth";
 import { chartWindow, durationPt, metricFor, resourceFacts, ruleSentence, thin, timeline } from "../incident-view";
 import { sessionHelpers } from "../session";
+import { diagnosisOut, latestDiagnosis } from "./diagnosis";
 import { accessFor } from "./me";
 
 const { incidents, resources, integrations, sites, alertRules, metrics, events, activityLog, cards, boards, boardColumns, user } = schema;
@@ -142,7 +143,7 @@ export function registerIncidentRoutes(app: FastifyInstance, db: Db, auth: Auth)
     const ruleMetric = rule?.type === "threshold" ? ((rule.config as { metric?: string }).metric ?? null) : null;
     const spec = metricFor(ruleMetric, res?.r.kind ?? null, rule?.key ?? null);
     const withNumbers = access.permissions.includes("metrics.view");
-    const [samples, stateEvents] = await Promise.all([
+    const [samples, stateEvents, lastDiagnosis] = await Promise.all([
       spec && res && withNumbers
         ? db
             .select({ ts: metrics.ts, value: metrics.value })
@@ -159,6 +160,7 @@ export function registerIncidentRoutes(app: FastifyInstance, db: Db, auth: Auth)
             .orderBy(asc(events.ts))
             .limit(40)
         : Promise.resolve([]),
+      latestDiagnosis(db, inc.id),
     ]);
 
     const facts = res ? resourceFacts(res.r.kind, res.r.region, res.r.meta as Record<string, unknown> | null) : { facts: [], links: [] };
@@ -194,7 +196,7 @@ export function registerIncidentRoutes(app: FastifyInstance, db: Db, auth: Auth)
       timeline: timeline(activity.map((a) => ({ ...a, meta: (a.meta ?? null) as Record<string, unknown> | null })), stateEvents),
       repeats: repeats.map((r) => ({ id: r.id, openedAt: r.openedAt.toISOString(), duration: r.resolvedAt ? durationPt(r.openedAt.getTime(), r.resolvedAt.getTime()) : null })),
       card: card ? { id: card.id, key: `${card.prefix}-${card.number}`, title: card.title, column: card.column, done: card.kind === "done" } : null,
-      diagnosis: inc.aiSummary ?? null,
+      diagnosis: lastDiagnosis ? diagnosisOut(lastDiagnosis.d, u.id, lastDiagnosis.name) : null,
       can: {
         manage: perms.includes("incidents.manage"),
         comment: perms.includes("incidents.comment"),

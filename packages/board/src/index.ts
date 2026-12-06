@@ -306,6 +306,10 @@ export function describeActivity(e: Pick<ActivityEntry, "action" | "meta">): str
       return m.viaCard ? `resolveu o incidente ao concluir ${m.viaCard}` : "resolveu o incidente";
     case "incident.reopened":
       return m.viaCard ? `reabriu o incidente ao tirar ${m.viaCard} de Concluído` : "reabriu o incidente";
+    case "incident.diagnosed":
+      return "pediu um diagnóstico ao Claude";
+    case "incident.diagnosis_failed":
+      return "pediu um diagnóstico ao Claude, que não terminou";
     default:
       return e.action;
   }

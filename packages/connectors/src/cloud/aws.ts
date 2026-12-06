@@ -12,7 +12,7 @@ import { LambdaClient, paginateListFunctions, type FunctionConfiguration } from 
 import { RDSClient, paginateDescribeDBInstances, type DBInstance } from "@aws-sdk/client-rds";
 import { GetCallerIdentityCommand, STSClient } from "@aws-sdk/client-sts";
 import type { HealthStatus, MetricPoint, Resource } from "../types";
-import { ConnectorError, fail, maskSecret, ok, pool, type CloudConnector, type CostSummary, type SyncWindow } from "./types";
+import { ConnectorError, MAX_BACKFILL_SEC, fail, maskSecret, ok, pool, type CloudConnector, type CostSummary, type SyncWindow } from "./types";
 
 export interface AwsCreds {
   accessKeyId: string;
@@ -356,6 +356,15 @@ export const AWS_METRICS: Record<
 export const MAX_METRIC_RESOURCES = 50;
 export const PERIOD_SEC = 300;
 
+/**
+ * Metrics per GetMetricData call: at most 500, and few enough that every point of the window fits in
+ * one page (100,800 data points per call), so no metric is requested (and billed) twice through NextToken.
+ */
+export function metricBatchSize(window: SyncWindow): number {
+  const points = Math.max(1, Math.ceil((window.end.getTime() - window.start.getTime()) / (PERIOD_SEC * 1000)));
+  return Math.max(1, Math.min(500, Math.floor(100_800 / points)));
+}
+
 export function metricQueries(resources: Resource[]): {
   queries: MetricDataQuery[];
   index: Map<string, { externalId: string; name: string; scale: number }>;
@@ -490,7 +499,7 @@ export function awsConnector(apiFor: (c: AwsCreds) => AwsApi = sdkAwsApi): Cloud
     pollIntervalSec: 600,
     stepSec: PERIOD_SEC,
     lagSec: 300,
-    maxBackfillSec: 3 * 3600,
+    maxBackfillSec: MAX_BACKFILL_SEC,
     parseCredentials: parseAwsCreds,
 
     async sync(creds, { window, wantCost, now = new Date() }) {
@@ -504,6 +513,7 @@ export function awsConnector(apiFor: (c: AwsCreds) => AwsApi = sdkAwsApi): Cloud
 
       const warnings: string[] = [];
       const resources: Resource[] = [];
+      let incomplete = false;
       await pool(creds.regions, 3, async (region) => {
         const data: Parameters<typeof mapAws>[2] = {};
         await Promise.all(
@@ -513,6 +523,7 @@ export function awsConnector(apiFor: (c: AwsCreds) => AwsApi = sdkAwsApi): Cloud
             } catch (err) {
               const e = awsError(err, s.action, region);
               if (e.kind === "auth") throw e;
+              incomplete = true;
               warnings.push(e.kind === "permission" ? `Sem permissão para listar ${s.label} em ${region} (${s.action}).` : e.message);
             }
           }),
@@ -521,12 +532,15 @@ export function awsConnector(apiFor: (c: AwsCreds) => AwsApi = sdkAwsApi): Cloud
       });
 
       const metrics: MetricPoint[] = [];
+      let cloudwatchMetrics = 0;
       if (window) {
+        const batch = metricBatchSize(window);
         await pool(creds.regions, 3, async (region) => {
           const { queries, index } = metricQueries(resources.filter((r) => r.region === region));
-          for (let i = 0; i < queries.length; i += 500) {
+          for (let i = 0; i < queries.length; i += batch) {
             try {
-              metrics.push(...mapMetricResults(await api.metricData(region, queries.slice(i, i + 500), window), index));
+              cloudwatchMetrics += queries.slice(i, i + batch).length;
+              metrics.push(...mapMetricResults(await api.metricData(region, queries.slice(i, i + batch), window), index));
             } catch (err) {
               const e = awsError(err, "cloudwatch:GetMetricData", region);
               warnings.push(e.kind === "permission" ? `Sem permissão para ler métricas do CloudWatch em ${region} (cloudwatch:GetMetricData).` : e.message);
@@ -554,6 +568,11 @@ export function awsConnector(apiFor: (c: AwsCreds) => AwsApi = sdkAwsApi): Cloud
         metrics,
         warnings,
         cost,
+        incomplete,
+        usage: {
+          ...(window ? { cloudwatchMetrics } : {}),
+          ...(wantCost ? { costExplorerRequests: 1 } : {}),
+        },
       };
     },
   };

@@ -32,4 +32,31 @@ describe("e-mail", () => {
     err.mockRestore();
     log.mockRestore();
   });
+  it("SMTP (Gmail without a domain): wins over Resend, sends from the account, app password without spaces", async () => {
+    const sent: unknown[] = [];
+    let opts: unknown;
+    const make = async (o: unknown) => ((opts = o), { sendMail: async (m: unknown) => void sent.push(m) });
+    const f = vi.fn();
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    await sendMail(mail, { SMTP_HOST: "smtp.gmail.com", SMTP_USER: "aero.alertas@gmail.com", SMTP_PASS: "abcd efgh ijkl mnop", RESEND_API_KEY: "re_x" }, f as never, make as never);
+    expect(f).not.toHaveBeenCalled();
+    expect(opts).toMatchObject({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: "aero.alertas@gmail.com", pass: "abcdefghijklmnop" } });
+    expect(sent).toEqual([{ from: "Aero <aero.alertas@gmail.com>", to: "voce@exemplo.com", subject: "Confirme", text: "link" }]);
+    expect(log.mock.calls.flat().join("\n")).not.toContain("abcdefghijklmnop");
+    log.mockRestore();
+  });
+  it("SMTP on 587 requires STARTTLS; a refused login never shows the password and fails in production", async () => {
+    let opts: unknown;
+    const make = async (o: unknown) => ((opts = o), { sendMail: async () => Promise.reject(new Error("535-5.7.8 Username and Password not accepted for abcdefghijklmnop")) });
+    const err = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const env = { SMTP_HOST: "smtp.gmail.com", SMTP_PORT: "587", SMTP_USER: "a@gmail.com", SMTP_PASS: "abcdefghijklmnop" };
+    await sendMail(mail, env, vi.fn() as never, make as never);
+    expect(opts).toMatchObject({ port: 587, secure: false, requireTLS: true });
+    expect(err.mock.calls.flat().join("\n")).not.toContain("abcdefghijklmnop");
+    expect(err.mock.calls.flat().join("\n")).toMatch(/senha de app/);
+    await expect(sendMail(mail, { ...env, NODE_ENV: "production" }, vi.fn() as never, make as never)).rejects.toThrow();
+    err.mockRestore();
+    log.mockRestore();
+  });
 });

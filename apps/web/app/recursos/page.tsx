@@ -31,7 +31,7 @@ export default async function ResourcesPage({ searchParams }: { searchParams: Pr
   // Grouped by provider, in a stable order; problems first inside each group (the API already sorts).
   const groups = new Map<string, ResourceRow[]>();
   for (const r of list) groups.set(r.provider, [...(groups.get(r.provider) ?? []), r]);
-  const order = ["http", "aws", "cloudflare", "supabase", "render", "azure", "mongodb-atlas"];
+  const order = ["http", "aws", "oracle", "cloudflare", "supabase", "render", "azure", "mongodb-atlas"];
   const sorted = [...groups.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
 
   const href = (estado: string | null, prov: string | null = provider) => {

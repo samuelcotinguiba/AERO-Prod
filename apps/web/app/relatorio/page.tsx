@@ -2,63 +2,41 @@ import { Activity, ChevronLeft, ChevronRight, CircleCheck, FileBarChart, Siren, 
 import Link from "next/link";
 import { AppShell, PageHeader } from "@/components/app-shell";
 import { PrintButton } from "@/components/print-button";
+import { GeneralReportView } from "@/components/report/general-report";
+import { Block, Num, day, minutesPt, pctTxt } from "@/components/report/parts";
 import { SiteSwitcher } from "@/components/site-switcher";
 import { Severity } from "@/components/status";
 import { getAccess } from "@/lib/access";
-import { getReport } from "@/lib/report-server";
+import { getGeneralReport, getReport, type GeneralReport, type SiteReport } from "@/lib/report-server";
 import { roleLabel, siteAlert } from "@/lib/site-alert";
 import { getUptime } from "@/lib/uptime-server";
 
-const tz = "America/Sao_Paulo";
-const day = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: tz });
-/** "2 d 7 h", "1 h 25 min", "3 min" (same wording as the API). */
-const minutesPt = (min: number) => {
-  if (min < 60) return `${min} min`;
-  if (min < 1440) return min % 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min / 60} h`;
-  const d = Math.floor(min / 1440);
-  const h = Math.floor((min % 1440) / 60);
-  return h ? `${d} d ${h} h` : `${d} d`;
-};
-const pctTxt = (v: number | null) => (v === null ? "—" : `${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`);
-
-function Block({ icon: Icon, title, children }: { icon: typeof Activity; title: string; children: React.ReactNode }) {
-  return (
-    <section className="glass report-block flex flex-col gap-3 p-5 sm:p-6">
-      <h2 className="flex items-center gap-2 text-[15px] font-semibold text-ink">
-        <Icon className="size-4 text-ember" /> {title}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
-function Num({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <span className="eyebrow">{label}</span>
-      <span className="text-[24px] font-semibold leading-none tracking-tight text-ink">{value}</span>
-      {hint ? <span className="text-[11px] text-ink-faint">{hint}</span> : null}
-    </div>
-  );
-}
-
-/** Monthly report per site: availability, incidents, board and maintenance; prints as a clean PDF. */
+/**
+ * Monthly report. With "Todos os sites" (no ?site=, more than one site) it is the general report: every
+ * site side by side, traffic, costs and providers. With a site, that site's month. Both print as a clean PDF.
+ */
 export default async function ReportPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
   const [access, uptime] = await Promise.all([getAccess(), getUptime()]);
   const sites = access?.sites ?? [];
   const requested = typeof params.site === "string" ? params.site : null;
-  const site = sites.find((s) => s.siteId === requested) ?? sites[0] ?? null;
+  const general = !sites.some((s) => s.siteId === requested) && sites.length > 1;
+  const site = general ? null : (sites.find((s) => s.siteId === requested) ?? sites[0] ?? null);
   const month = typeof params.mes === "string" ? params.mes : undefined;
-  const r = site ? await getReport(site.siteId, month) : null;
-  const link = (m: string) => `/relatorio?site=${site?.siteId ?? ""}&mes=${m}`;
+  const g: GeneralReport | { error: string } | null = general ? await getGeneralReport(month) : null;
+  const one: SiteReport | { error: string } | null = site ? await getReport(site.siteId, month) : null;
+  const r = general ? g : one;
+  const link = (m: string) => (general ? `/relatorio?mes=${m}` : `/relatorio?site=${site?.siteId ?? ""}&mes=${m}`);
 
   return (
-    <AppShell active="incidents" transitionKey={`rep-${site?.siteId ?? "none"}-${month ?? "now"}`}>
-      <PageHeader eyebrow={site ? `${site.name} · relatório mensal` : "Relatório mensal"} title={r && !("error" in r) ? `Relatório de ${r.label}` : "Relatório mensal"}>
+    <AppShell active="incidents" transitionKey={`rep-${general ? "all" : (site?.siteId ?? "none")}-${month ?? "now"}`}>
+      <PageHeader
+        eyebrow={general ? `Todos os sites · relatório geral` : site ? `${site.name} · relatório mensal` : "Relatório mensal"}
+        title={r && !("error" in r) ? `Relatório de ${r.label}` : "Relatório mensal"}
+      >
         {sites.length ? (
           <div className="no-print">
-            <SiteSwitcher allowAll={false} sites={sites.map((s) => ({ siteId: s.siteId, name: s.name, role: roleLabel(s), alert: siteAlert(s, uptime) }))} selected={site?.siteId ?? null} />
+            <SiteSwitcher sites={sites.map((s) => ({ siteId: s.siteId, name: s.name, role: roleLabel(s), alert: siteAlert(s, uptime) }))} selected={site?.siteId ?? null} />
           </div>
         ) : null}
         {r && !("error" in r) ? (
@@ -76,12 +54,20 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
         ) : null}
       </PageHeader>
 
-      {!site ? (
+      {!sites.length ? (
         <section className="glass p-8 text-center text-[13px] text-ink-soft">Crie um site para ter relatórios.</section>
       ) : !r ? (
         <section className="glass p-8 text-center text-[13px] text-ink-soft">Não consegui montar o relatório agora. Tente de novo em instantes.</section>
       ) : "error" in r ? (
         <section className="glass p-8 text-center text-[13px] text-ink-soft">{r.error}</section>
+      ) : !("site" in r) ? (
+        <>
+          <p className="px-1 text-[12px] text-ink-faint">
+            Todos os sites · {r.label}
+            {r.partial ? ` · parcial, até ${day(r.until)}` : ""} · comparado com {r.prevLabel}
+          </p>
+          <GeneralReportView r={r} month={r.month} />
+        </>
       ) : (
         <>
           <p className="px-1 text-[12px] text-ink-faint">

@@ -10,7 +10,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { schema, type Db } from "@aero/db";
-import { ConnectorError, POLL_INTERVALS, cloudConnector, isCloudProvider, safeErrorText, type CloudProviderId, type CostSummary, type SyncResult } from "@aero/connectors/cloud";
+import { ConnectorError, POLL_INTERVALS, cloudConnector, isCloudProvider, safeErrorText, type CloudProviderId, type CostSummary, type SyncResult, type SyncUsage } from "@aero/connectors/cloud";
 import { worstOf, type HealthStatus } from "@aero/connectors";
 import { encryptSecret, loadMasterKeys, secretContext } from "@aero/crypto";
 import type { Permission } from "@aero/permissions";
@@ -21,7 +21,7 @@ import { sessionHelpers } from "../session";
 import { accessFor, type SiteAccess } from "./me";
 
 const { integrations, resources, siteResources, activityLog } = schema;
-const CLOUD: CloudProviderId[] = ["aws", "cloudflare", "supabase", "render"];
+const CLOUD: CloudProviderId[] = ["aws", "cloudflare", "supabase", "render", "oracle"];
 export const MAX_INTEGRATIONS_PER_ORG = 20;
 
 let masterKeys: Buffer[] | null = null;
@@ -36,9 +36,10 @@ interface Meta {
   autoLink?: boolean;
   warnings?: string[];
   failing?: boolean;
+  usage?: SyncUsage;
 }
 
-const providerBody = z.object({ provider: z.enum(["aws", "cloudflare", "supabase", "render"]), credentials: z.record(z.string(), z.unknown()) });
+const providerBody = z.object({ provider: z.enum(["aws", "cloudflare", "supabase", "render", "oracle"]), credentials: z.record(z.string(), z.unknown()) });
 const connectBody = providerBody.extend({
   name: z.string().trim().max(60, "Nome muito longo (até 60 caracteres).").optional(),
   /** "all" = link everything now and anything found later; a list = only these (by provider id). */
@@ -51,7 +52,7 @@ const patchBody = z.object({
   pollIntervalSec: z
     .number()
     .int()
-    .refine((v) => (POLL_INTERVALS as readonly number[]).includes(v), "Escolha 1, 5, 10 ou 30 min.")
+    .refine((v) => (POLL_INTERVALS as readonly number[]).includes(v), "Escolha manual, 1, 5, 10 ou 30 min, ou 1, 3, 6, 12 ou 24 h.")
     .optional(),
 });
 const linksBody = z.object({ resourceIds: z.array(z.string().uuid()).max(1000) });
@@ -69,7 +70,7 @@ async function probeProvider(provider: CloudProviderId, credentials: unknown): P
   const parsed = c.parseCredentials(credentials);
   if (!parsed.ok) return { ok: false, message: parsed.error };
   try {
-    return { ok: true, creds: parsed.value, result: await c.sync(parsed.value, { window: null }) };
+    return { ok: true, creds: parsed.value, result: await c.sync(parsed.value, { window: null, discovery: true }) };
   } catch (err) {
     if (err instanceof ConnectorError) return { ok: false, message: err.message };
     console.error(`[integrations] ${provider} probe failed: ${safeErrorText(err, credentials)}`);
@@ -156,6 +157,8 @@ export function registerIntegrationRoutes(app: FastifyInstance, db: Db, auth: Au
             lastError: integ.lastError,
             failing: !!meta.failing,
             pollIntervalSec: integ.pollIntervalSec,
+            // What the paid/limited reads of one sync cost, for the estimate under the interval (managers only).
+            usage: manage ? (meta.usage ?? null) : null,
             autoLink: meta.autoLink !== false,
             manageable: manage,
             connectedHere: integ.siteId === access.siteId,
@@ -226,7 +229,7 @@ export function registerIntegrationRoutes(app: FastifyInstance, db: Db, auth: Au
         status: worstOf(r.resources.map((x) => x.status)),
         lastError: r.warnings.length ? r.warnings.join(" · ") : null,
         // lastSyncAt stays empty: the worker's next tick (≤ 15 s) collects the first metrics.
-        meta: { account: r.account, autoLink: link === "all", warnings: r.warnings } satisfies Meta,
+        meta: { account: r.account, autoLink: link === "all", warnings: r.warnings, ...(r.usage ? { usage: r.usage } : {}) } satisfies Meta,
       })
       .returning();
     const saved = r.resources.length

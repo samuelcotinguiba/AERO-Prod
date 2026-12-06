@@ -138,6 +138,8 @@ describe("comments", () => {
 describe("activity history", () => {
   it("describes actions in Portuguese", () => {
     expect(describeActivity({ action: "card.moved", meta: { from: "A fazer", to: "Fazendo" } })).toBe("moveu de A fazer para Fazendo");
+    expect(describeActivity({ action: "incident.diagnosed", meta: { model: "claude-opus-5-5" } })).toBe("pediu um diagnóstico ao Claude");
+    expect(describeActivity({ action: "incident.diagnosis_failed", meta: {} })).toMatch(/não terminou/);
     expect(describeActivity({ action: "card.updated", meta: { fields: ["title", "dueAt", "assignees"] } })).toBe("editou título, prazo e responsáveis");
     expect(describeActivity({ action: "comment.created", meta: { mentions: ["a", "b"] } })).toBe("comentou e mencionou 2 pessoas");
     expect(describeActivity({ action: "incident.resolved", meta: { viaCard: "BLOG-5" } })).toBe("resolveu o incidente ao concluir BLOG-5");

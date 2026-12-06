@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronDown, LoaderCircle, ShieldCheck, Zap, Moon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Field, FormError, PasswordField } from "@/components/auth/fields";
 import { Sheet } from "@/components/sites/sheet";
 import { StatusDot } from "@/components/status";
@@ -170,7 +170,9 @@ export function ConnectSheet({
         <FormError message={error} />
 
         {info.fields.map((f) =>
-          f.secret ? (
+          f.multiline ? (
+            <MultilineField key={f.key} label={f.label} hint={f.hint} secret={f.secret} value={creds[f.key] ?? ""} placeholder={f.placeholder} onChange={(v) => set(f.key, v)} />
+          ) : f.secret ? (
             <PasswordField
               key={f.key}
               label={f.label}
@@ -250,5 +252,32 @@ export function ConnectSheet({
         ) : null}
       </div>
     </Sheet>
+  );
+}
+
+/** A key file pasted whole (Oracle's .pem). Secret ones are masked like a password, never spell-checked. */
+function MultilineField({ label, hint, secret, value, placeholder, onChange }: { label: string; hint?: string; secret: boolean; value: string; placeholder: string; onChange: (v: string) => void }) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <label htmlFor={id} className="text-[12px] font-medium text-ink-soft">
+          {label}
+        </label>
+        {hint ? <span className="font-mono text-[10px] text-ink-faint">{hint}</span> : null}
+      </div>
+      <textarea
+        id={id}
+        rows={4}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        autoComplete="off"
+        spellCheck={false}
+        autoCapitalize="off"
+        style={secret && value ? ({ WebkitTextSecurity: "disc" } as React.CSSProperties) : undefined}
+        className="well w-full resize-y px-3.5 py-2.5 font-mono text-[12px] leading-snug text-ink placeholder:text-ink-faint focus:border-ember focus:outline-none"
+      />
+    </div>
   );
 }

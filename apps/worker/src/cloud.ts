@@ -4,7 +4,8 @@
  *  - runSync: decrypt credentials, discover + collect in one pass, upsert resources, write the
  *    metric window, record state changes, and leave a clear message on the integration if it fails.
  */
-import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { bumpSyncStats, rollCostHistory, type CostMonth, type SyncStats } from "./history";
 import type { Queue } from "bullmq";
 import { schema, type Db } from "@aero/db";
 import {
@@ -17,12 +18,13 @@ import {
   type CloudConnector,
   type CloudProviderId,
   type CostSummary,
+  type SyncUsage,
 } from "@aero/connectors/cloud";
 import { worstOf, type HealthStatus } from "@aero/connectors";
 import { decryptSecret, loadMasterKeys, secretContext, type Envelope } from "@aero/crypto";
 
 const { integrations, resources, metrics, events, siteResources } = schema;
-const CLOUD = ["aws", "cloudflare", "supabase", "render"] as const;
+const CLOUD = ["aws", "cloudflare", "supabase", "render", "oracle"] as const;
 /** Cost Explorer charges US$ 0,01 per call and updates a few times a day: twice a day is plenty. */
 export const COST_REFRESH_MS = 12 * 3600_000;
 
@@ -41,6 +43,12 @@ export interface IntegrationMeta {
   /** How the last metric read went (counts and times only), for db:status. */
   metricsNote?: string;
   metricsNoteAt?: string;
+  /** Collections that worked/failed per month, for the general report (history.ts). */
+  syncStats?: SyncStats;
+  /** Last cost read of each finished month (AWS), for the general report. */
+  costHistory?: CostMonth[];
+  /** Last measured spend of paid/limited reads per sync (each field from the last sync that measured it), for the monthly estimate. */
+  usage?: SyncUsage;
 }
 
 export async function scheduleDueSyncs(db: Db, queue: Queue, now = new Date()) {
@@ -50,7 +58,8 @@ export async function scheduleDueSyncs(db: Db, queue: Queue, now = new Date()) {
     .where(
       and(
         inArray(integrations.provider, [...CLOUD]),
-        or(isNull(integrations.lastSyncAt), lt(integrations.lastSyncAt, sql`${now.toISOString()}::timestamptz - make_interval(secs => ${integrations.pollIntervalSec} - 2)`)),
+        // Manual (0): only after "Coletar agora", which clears lastSyncAt.
+        or(isNull(integrations.lastSyncAt), and(gt(integrations.pollIntervalSec, 0), lt(integrations.lastSyncAt, sql`${now.toISOString()}::timestamptz - make_interval(secs => ${integrations.pollIntervalSec} - 2)`))),
       ),
     );
   if (!due.length) return 0;
@@ -86,7 +95,7 @@ export async function runSync(db: Db, integrationId: string, now = new Date(), r
     const message = "A chave guardada não abre com a MASTER_KEY atual. Se a MASTER_KEY mudou, coloque a antiga em MASTER_KEY_PREVIOUS; senão, use Trocar chave.";
     await db
       .update(integrations)
-      .set({ status: "down", lastError: message, lastSyncAt: now, meta: { ...meta, failing: true } })
+      .set({ status: "down", lastError: message, lastSyncAt: now, meta: { ...meta, failing: true, syncStats: bumpSyncStats(meta.syncStats, now, false) } })
       .where(eq(integrations.id, integ.id));
     return { error: message };
   }
@@ -94,7 +103,7 @@ export async function runSync(db: Db, integrationId: string, now = new Date(), r
   if (!parsed.ok) {
     await db
       .update(integrations)
-      .set({ status: "down", lastError: parsed.error, lastSyncAt: now, meta: { ...meta, failing: true } })
+      .set({ status: "down", lastError: parsed.error, lastSyncAt: now, meta: { ...meta, failing: true, syncStats: bumpSyncStats(meta.syncStats, now, false) } })
       .where(eq(integrations.id, integ.id));
     return { error: parsed.error };
   }
@@ -113,7 +122,7 @@ export async function runSync(db: Db, integrationId: string, now = new Date(), r
     const status = err instanceof ConnectorError && err.kind === "network" ? integ.status : "down";
     await db
       .update(integrations)
-      .set({ status, lastError: message, lastSyncAt: now, meta: { ...meta, failing: true } })
+      .set({ status, lastError: message, lastSyncAt: now, meta: { ...meta, failing: true, syncStats: bumpSyncStats(meta.syncStats, now, false) } })
       .where(eq(integrations.id, integ.id));
     return { error: message };
   }
@@ -156,8 +165,10 @@ export async function runSync(db: Db, integrationId: string, now = new Date(), r
   const idOf = new Map(saved.map((r) => [r.externalId, r.id]));
 
   // Gone from the provider (terminated, deleted): keep history, show as "unknown" with a note.
+  // Not when a listing failed this time: absent may just mean "not read" (one 500 must not "delete" a VM).
   const seen = new Set(result.resources.map((r) => r.externalId));
-  const gone = existing.filter((r) => !seen.has(r.externalId) && !(r.meta as { missingSince?: string } | null)?.missingSince);
+  const unread = new Set(result.unreadKinds ?? []);
+  const gone = result.incomplete ? [] : existing.filter((r) => !unread.has(r.kind) && !seen.has(r.externalId) && !(r.meta as { missingSince?: string } | null)?.missingSince);
   await Promise.all(
     gone.map((r) =>
       db
@@ -219,10 +230,13 @@ export async function runSync(db: Db, integrationId: string, now = new Date(), r
   const nextMeta: IntegrationMeta = {
     ...meta,
     failing: false,
+    syncStats: bumpSyncStats(meta.syncStats, now, true),
+    ...(result.cost ? { costHistory: rollCostHistory(meta.costHistory, meta.cost, result.cost) } : {}),
     account: result.account,
     warnings: result.warnings,
     ...(result.metricsNote ? { metricsNote: result.metricsNote, metricsNoteAt: now.toISOString() } : {}),
     ...(result.cost !== undefined ? { cost: result.cost ?? meta.cost ?? null } : {}),
+    ...(result.usage ? { usage: { ...meta.usage, ...result.usage } } : {}),
   };
   await db
     .update(integrations)

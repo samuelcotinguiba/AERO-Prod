@@ -1,0 +1,17 @@
+# Nunca entram na imagem: segredos, dados locais e o que o build refaz.
+.env
+.env.*
+!.env.example
+secrets/
+backups/
+**/node_modules
+**/.next
+**/.turbo
+**/*.tsbuildinfo
+coverage/
+.git
+.claude/
+deploy/**/.env
+*.pem
+*.key
+*.dump

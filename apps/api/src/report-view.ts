@@ -81,3 +81,76 @@ export function minutesPt(min: number): string {
   const h = Math.floor((min % 1440) / 60);
   return h ? `${d} d ${h} h` : `${d} d`;
 }
+
+/* ───────────── general report (all sites): pure helpers ───────────── */
+
+/** This month and the previous one, side by side. `change` in % (null when the previous is 0 or missing). */
+export function compare(cur: number | null, prev: number | null): { cur: number | null; prev: number | null; change: number | null } {
+  const change = cur !== null && prev !== null && prev !== 0 ? Math.round(((cur - prev) / prev) * 1000) / 10 : null;
+  return { cur, prev, change };
+}
+
+/** Requests per provider label, summed; totals rounded. */
+export function sumBy<T>(rows: readonly T[], key: (r: T) => string, value: (r: T) => number): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows) out.set(key(r), (out.get(key(r)) ?? 0) + value(r));
+  return out;
+}
+
+export interface SiteRowIn {
+  id: string;
+  name: string;
+  uptimePct: number | null | undefined;
+  incidents: number | null | undefined;
+}
+
+/**
+ * Sites side by side, the one that needs a look first: lowest availability (sites without measurement
+ * last), then most incidents, then by name.
+ */
+export function rankSites<T extends SiteRowIn>(rows: readonly T[]): T[] {
+  const up = (r: T) => (typeof r.uptimePct === "number" ? r.uptimePct : 101);
+  const inc = (r: T) => (typeof r.incidents === "number" ? r.incidents : -1);
+  return [...rows].sort((a, b) => up(a) - up(b) || inc(b) - inc(a) || a.name.localeCompare(b.name, "pt-BR"));
+}
+
+export interface StateEvent {
+  resourceId: string;
+  to: string;
+}
+
+/** Resources that fell, slept or slowed down in the month, worst first (downs, then slowdowns, then sleeps). */
+export function unstableResources(events: readonly StateEvent[], names: ReadonlyMap<string, { name: string; provider: string }>, max = 8) {
+  const by = new Map<string, { down: number; degraded: number; sleeping: number }>();
+  for (const e of events) {
+    if (!names.has(e.resourceId)) continue;
+    const c = by.get(e.resourceId) ?? { down: 0, degraded: 0, sleeping: 0 };
+    if (e.to === "down") c.down++;
+    else if (e.to === "degraded") c.degraded++;
+    else if (e.to === "sleeping") c.sleeping++;
+    else continue;
+    by.set(e.resourceId, c);
+  }
+  return [...by.entries()]
+    .map(([id, c]) => ({ id, ...names.get(id)!, ...c }))
+    .sort((a, b) => b.down - a.down || b.degraded - a.degraded || b.sleeping - a.sleeping || a.name.localeCompare(b.name, "pt-BR"))
+    .slice(0, max);
+}
+
+export interface CostSummaryLike {
+  currency: string;
+  monthToDate: number;
+  forecast: number | null;
+  byService: { name: string; amount: number }[];
+  period: { start: string };
+}
+
+/**
+ * A cloud account's cost for a report month: the live summary when it is that month (AWS months are UTC,
+ * close enough), else the kept total of a finished month (approximate: last value read). null = unknown.
+ */
+export function costForMonth(month: string, cost: CostSummaryLike | null | undefined, history: readonly { month: string; total: number; currency: string }[] | undefined) {
+  if (cost && cost.period.start.slice(0, 7) === month) return { total: cost.monthToDate, forecast: cost.forecast, currency: cost.currency, services: cost.byService.slice(0, 5), approx: false };
+  const h = history?.find((x) => x.month === month);
+  return h ? { total: h.total, forecast: null, currency: h.currency, services: [], approx: true } : null;
+}

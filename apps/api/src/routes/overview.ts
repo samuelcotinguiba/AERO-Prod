@@ -18,7 +18,7 @@ import { accessFor } from "./me";
 
 const { siteResources, resources, integrations, metrics, metricsHourly, boards, cards, incidents, member, organization } = schema;
 
-const PROVIDER_LABEL: Record<string, string> = { render: "Render", supabase: "Supabase", cloudflare: "Cloudflare", aws: "AWS", http: "Uptime HTTP" };
+const PROVIDER_LABEL: Record<string, string> = { render: "Render", supabase: "Supabase", cloudflare: "Cloudflare", aws: "AWS", oracle: "Oracle Cloud", http: "Uptime HTTP" };
 
 /** Providers whose metrics include requests (Uptime HTTP gives latency, not requests). */
 const REQUEST_PROVIDERS = new Set(["render", "supabase", "cloudflare", "aws"]);

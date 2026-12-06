@@ -46,6 +46,7 @@ const store = new Map<string, CloudIntegration[]>([
         lastError: null,
         failing: false,
         pollIntervalSec: 600,
+        usage: { cloudwatchMetrics: 14, costExplorerRequests: 1 },
         autoLink: true,
         manageable: true,
         connectedHere: true,
@@ -83,6 +84,7 @@ const store = new Map<string, CloudIntegration[]>([
         lastError: "O token não tem a permissão Zone → Analytics → Read: sem dados de tráfego.",
         failing: false,
         pollIntervalSec: 300,
+        usage: null,
         autoLink: true,
         manageable: true,
         connectedHere: true,
@@ -122,6 +124,11 @@ const PREVIEW: Record<CloudProvider, ProbePreview> = {
       { externalId: "p2", kind: "supabase.project", kindLabel: "projeto", name: "loja-staging", region: "sa-east-1", status: "sleeping" },
     ],
   },
+  oracle: {
+    account: "tenancy demo",
+    warnings: [],
+    resources: [{ externalId: "ocid1.instance.oc1.sa-saopaulo-1.demo", kind: "oci.instance", kindLabel: "instância", name: "aero-prod", region: "sa-saopaulo-1", status: "healthy" }],
+  },
 };
 
 const demo: typeof real = {
@@ -148,6 +155,7 @@ const demo: typeof real = {
       lastError: null,
       failing: false,
       pollIntervalSec: 300,
+      usage: null,
       autoLink: body.link === "all",
       manageable: true,
       connectedHere: true,

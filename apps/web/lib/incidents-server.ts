@@ -74,6 +74,34 @@ export async function getIncidents(filter: IncidentFilter = {}): Promise<Inciden
   }
 }
 
+/** Claude's diagnosis as the API returns it (apps/api/src/routes/diagnosis.ts). */
+export interface IncidentDiagnosis {
+  id: string;
+  status: "queued" | "running" | "done" | "failed";
+  /** auto = the worker asked for it when the critical incident opened (Parte 6b). */
+  kind: "manual" | "auto";
+  result: {
+    summary: string;
+    probableCause: string;
+    confidence: "low" | "medium" | "high";
+    confidenceLowered: boolean;
+    evidence: { kind: "metric" | "event" | "doc"; ref: string; note: string; verified: boolean | null }[];
+    steps: string[];
+    sources: { url: string; verified: boolean }[];
+    unknowns: string[];
+    searches: number;
+    /** Set when an automatic diagnosis reused a recent answer to the same problem (no new cost). */
+    reusedFrom?: { incidentId: string; at: string };
+  } | null;
+  error: string | null;
+  model: string | null;
+  requestedBy: string;
+  mine: boolean;
+  costUsd: number | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
 export interface IncidentDetail {
   id: string;
   shortId: string;
@@ -107,7 +135,7 @@ export interface IncidentDetail {
   timeline: { ts: string; kind: "opened" | "acknowledged" | "resolved" | "reopened" | "card" | "state"; text: string }[];
   repeats: { id: string; openedAt: string; duration: string | null }[];
   card: { id: string; key: string; title: string; column: string; done: boolean } | null;
-  diagnosis: string | null;
+  diagnosis: IncidentDiagnosis | null;
   can: { manage: boolean; comment: boolean; ask: boolean; history: boolean };
   meId: string;
 }

@@ -4,6 +4,59 @@ O que já foi feito e testado com dados de teste ou serviço de mentira, mas ain
 
 > **Atenção:** este código ainda **não foi enviado ao Git** (situação em 01/12). Antes de testar em outro computador ou fazer deploy, faça o commit.
 
+## Aero no ar na Oracle (06/12) — seguir `docs/deploy-oracle.md`
+
+- [ ] DuckDNS criado e o Gmail com senha de app.
+- [ ] Rede, NSGs `aero-app`/`aero-db`, SSH da lista de segurança fechado, as duas VMs e o bucket com a URL só de gravação.
+- [ ] `npm run deploy:env` e os dois `setup.sh`.
+- [ ] Cópia do Supabase: o script diz "todas as tabelas batem".
+- [ ] `https://SEU-NOME.duckdns.org` abre com cadeado e o login funciona; as integrações continuam abrindo (mesma `MASTER_KEY`).
+- [ ] E-mail de "esqueci a senha" chega num endereço que não é o seu.
+- [ ] No dia seguinte: `tail ~/aero-db/backups/backup.log` mostra "enviado para o Object Storage", e o arquivo aparece no bucket.
+- [ ] Push no celular religado no endereço novo.
+- [ ] `DATABASE_URL` do Mac de volta para o Docker local.
+
+## Oracle Cloud (06/12)
+
+- [ ] Rodar `npm run db:migrate` (0017 a 0019 no Supabase) e reiniciar o `npm run dev`.
+- [ ] Criar no console da Oracle o grupo `AeroLeitura`, o usuário, a política de 4 linhas e a chave de API (passo a passo em `docs/conectores.md`).
+- [ ] Integrações → Oracle Cloud → Testar conexão: aparece "tenancy …" e as instâncias.
+- [ ] Depois de 10 min: CPU, memória e rede no detalhe da instância (o Oracle Cloud Agent precisa estar ligado na VM).
+- [ ] Parar uma instância: vira "Dormindo", sem alerta.
+- [ ] Acrescentar à política as linhas `inspect volume-family in tenancy` e `read buckets in tenancy`.
+- [ ] Discos (boot volume da VM) aparecem com o tamanho; "Uso do Always Free" bate com a tela Limites, Cotas e Uso da Oracle.
+- [ ] Buckets aparecem em até 1 hora depois de conectar (ou logo na tela Conectar), com tamanho e número de arquivos.
+
+## E-mail para todo mundo (06/12, antes da produção)
+
+- [ ] Hoje o Resend usa `onboarding@resend.dev` e **só entrega para o seu e-mail**. Confirmação, nova senha e convite para amigos não chegam.
+- [ ] Com o domínio da Parte 7: Resend → Domains → Add domain, criar os registros DNS (SPF, DKIM) e trocar o `EMAIL_FROM` para `Aero <aero@seudominio>`.
+
+## Relatório geral (06/12)
+
+Antes: `npm run db:migrate` (migração 0018) e reiniciar o `npm run dev`.
+
+- [ ] Incidentes → **Relatório do mês** abre o relatório geral ("Todos os sites"); trocar para um site abre o relatório dele.
+- [ ] Os números batem com o que você viu: incidentes de cada site, % no ar, cartões concluídos.
+- [ ] Requisições do Render, Supabase e Cloudflare aparecem em "Tráfego e desempenho", com o pico do mês.
+- [ ] Custo da AWS aparece com a previsão; **no começo de janeiro**, o total de dezembro aparece como "aprox." ao voltar o mês.
+- [ ] "Provedores e recursos": as coletas ok/falhas sobem com o passar dos dias (começam a contar a partir de 06/12).
+- [ ] Um recurso novo descoberto pelo provedor aparece em "Novos no mês".
+- [ ] **Imprimir / PDF** do relatório geral: página branca, tabela de sites inteira.
+- [ ] Alguém com acesso só de visualização não vê Quadro nem custos de nuvem.
+
+## Claude: diagnóstico automático e cache (06/12)
+
+Preparar: a sua chave em **Conta → Claude** (a 6a também ainda não foi testada com chave real).
+
+- [ ] Diagnóstico manual num incidente: o painel mostra o resultado com as fontes.
+- [ ] **Conta → Claude → Diagnóstico automático → Incidentes críticos.** Derrubar um endereço do Uptime HTTP (ex.: "Serviço desligado"): cerca de 1 min depois de o incidente crítico abrir, o painel mostra "automático por você".
+- [ ] O gasto do mês em Conta → Claude sobe com o automático.
+- [ ] Resolver e derrubar de novo o mesmo endereço em menos de 6 h: o painel diz "reaproveitada, sem novo custo" e o link abre o incidente anterior.
+- [ ] Um incidente crítico que se resolve em menos de 1 min não gasta nada.
+- [ ] Perguntar de novo sobre o Render dormir (outro incidente parecido): o Claude usa o cache ou os fatos guardados, sem nova busca na web, e a fonte aparece com ✓.
+- [ ] Tela do painel no celular (390 px) e no computador (1280 px): linha "automático por…" e aviso de reaproveitado. **Isso ainda não foi conferido.**
+
 ## GitHub no quadro (01/12)
 
 Preparar:
@@ -82,7 +135,14 @@ Outros casos:
 ## Claude (30/11)
 
 - [ ] Conta → Claude: colar a chave `sk-ant-…`; ela aparece só com os 4 últimos caracteres.
-- [ ] O diagnóstico ainda **não foi construído**: entra quando você criar a chave e pedir.
+- [ ] **Diagnosticar com Claude (03/12):** abra um incidente e clique em "Diagnosticar com Claude". Em até ~1 min, o painel mostra resumo, causa, passos e fontes. O worker precisa estar rodando.
+- [ ] As fontes de documentação aparecem com ✓ (verificadas). Se alguma vier em âmbar, anote qual.
+- [ ] Conta → Claude: o "gasto do mês" sobe com o custo do diagnóstico, e o valor bate com o rodapé do painel.
+- [ ] Sem chave: o botão responde "Cadastre a sua chave" com o link para Conta → Claude.
+- [ ] Teto baixo (ex.: US$ 1, já gasto): o pedido é recusado com a mensagem do teto.
+- [ ] Clique duplo em "Diagnosticar": só um diagnóstico roda.
+- [ ] Alguém do site **sem** permissão de pedir diagnóstico não vê o botão, mas vê o diagnóstico feito, sem o custo.
+- [ ] A tela do painel fica boa no celular (390 px) e no computador (1280 px). **Isso ainda não foi conferido.**
 
 ## Já validado com contas reais
 

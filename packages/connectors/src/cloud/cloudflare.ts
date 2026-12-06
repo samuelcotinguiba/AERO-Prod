@@ -180,7 +180,7 @@ export function cloudflareConnector(fetchImpl: typeof fetch = fetch): CloudConne
    * not turned on in the account): not an error, R2 is optional. Network failures throw, so the
    * whole sync retries instead of marking every bucket as gone.
    */
-  async function r2(creds: CloudflareCreds, window: SyncWindow | null, now: Date, warnings: string[]): Promise<{ resources: Resource[]; metrics: MetricPoint[] } | null> {
+  async function r2(creds: CloudflareCreds, window: SyncWindow | null, now: Date, warnings: string[]): Promise<{ resources: Resource[]; metrics: MetricPoint[]; listRequests: number } | null> {
     let accounts: CfAccount[];
     try {
       accounts = (await call<CfEnvelope<CfAccount[]>>(creds, "/accounts?per_page=50")).result ?? [];
@@ -191,11 +191,13 @@ export function cloudflareConnector(fetchImpl: typeof fetch = fetch): CloudConne
     const resources: Resource[] = [];
     const metrics: MetricPoint[] = [];
     let reachable = false;
+    let listRequests = 0;
     for (const acc of accounts) {
       const buckets: CfBucket[] = [];
       try {
         let cursor: string | undefined;
         for (let page = 0; page < 10; page++) {
+          listRequests++;
           const r = await call<CfEnvelope<{ buckets?: CfBucket[] }> & { result_info?: { cursor?: string } }>(
             creds,
             `/accounts/${acc.id}/r2/buckets?per_page=1000${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
@@ -242,7 +244,7 @@ export function cloudflareConnector(fetchImpl: typeof fetch = fetch): CloudConne
       resources.push(...mapBuckets(acc.id, buckets, latestSizes(storage)));
       if (res && window) metrics.push(...mapR2Metrics(acc.id, res, window));
     }
-    return reachable ? { resources, metrics } : null;
+    return reachable ? { resources, metrics, listRequests } : null;
   }
 
   async function traffic(creds: CloudflareCreds, zoneIds: string[], window: SyncWindow, warnings: string[]): Promise<MetricPoint[]> {
@@ -312,6 +314,7 @@ export function cloudflareConnector(fetchImpl: typeof fetch = fetch): CloudConne
         resources: [...zoneResources, ...bucketResources],
         metrics,
         warnings,
+        ...(buckets ? { usage: { r2ListRequests: buckets.listRequests } } : {}),
       };
     },
   };

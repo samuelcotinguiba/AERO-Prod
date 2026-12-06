@@ -2,6 +2,129 @@
 
 Organizado por etapa. Datas em 2026.
 
+## Pronto para subir na Oracle (Parte 7) · 06/12
+
+- **Tudo preparado para a Oracle Cloud grátis, em São Paulo**, em duas VMs:
+  - **aero-app:** HTTPS automático (Caddy + Let's Encrypt), web, API, worker e Redis;
+  - **aero-db:** Postgres 17 + TimescaleDB, numa VM separada que **não aceita nenhuma conexão da internet**. Só a VM do app entra, com TLS e senha.
+- **Endereço sem domínio:** `https://SEU-NOME.duckdns.org` (grátis). A VM avisa o DuckDNS do próprio IP a cada 5 min. Trocar pelo domínio próprio depois é mudar 3 linhas.
+- **E-mail para qualquer pessoa sem domínio:** o Aero agora envia por **SMTP**, por exemplo por um Gmail com senha de app (até 500 por dia). O Resend continua disponível para quando houver domínio.
+- **Backup diário às 03:30** num bucket privado da Oracle, por um link que só permite gravar. Aos domingos, o backup é restaurado num banco temporário e conferido com o banco de verdade.
+- **Copiar os dados do Supabase:** `deploy/import-supabase.sh` copia tudo pelo Mac, por um túnel SSH, e confere tabela por tabela. Ele recusa rodar num banco que já tem dados.
+- **`npm run deploy:env`:** monta os `.env` das duas VMs sem mostrar nenhum valor. Copia do seu `.env` o que precisa ser igual (como a `MASTER_KEY`), pergunta o que é novo e gera a senha do banco.
+- **Atualizar o Aero no ar:** `./update.sh` na VM. Baixa o código, monta a imagem, migra o banco e só então reinicia; se a migração falhar, a versão anterior continua.
+- **Correções achadas no ensaio:**
+  - **limite de login:** atrás do proxy do Docker, todos os visitantes pareciam o mesmo IP, e um ataque bloquearia o login de todo mundo. Agora vale o IP real;
+  - **sem registro de visitantes:** o log do Caddy guardava o IP de quem visita, e foi desligado (decisão de não guardar IPs);
+  - **telemetria:** o TimescaleDB não envia mais estatísticas de uso para a empresa.
+- **Ensaiado no Mac** (ARM, igual à VM), com um Postgres comum fazendo o papel do Supabase:
+  - imagem de produção, banco com TLS e migrações;
+  - cópia dos dados (41 tabelas iguais, inclusive as métricas);
+  - app atrás do Caddy com HTTPS, login e telas com os dados copiados;
+  - backup com restauração conferida;
+  - recusas: banco sem TLS e cópia sobre um banco que já tem dados.
+- **Passo a passo:** `docs/deploy-oracle.md`.
+- **Testado:** 376 testes (2 novos de SMTP e os casos de IP atrás do Docker) e typecheck passando.
+
+## Coleta manual, até 24 h e custo por mês · 06/12
+
+- **Novo seletor "Coletar"** em cada conta de nuvem: **manual** (só quando você toca em Coletar agora), 1, 5, 10 ou 30 min, ou **1, 3, 6, 12 ou 24 h**.
+- **Quanto custa:** ao lado de cada opção aparece o gasto estimado por mês. No modo manual, aparece o gasto por coleta. Embaixo, o detalhe de cada leitura. A conta usa o que a última coleta realmente leu e os preços oficiais conferidos hoje:
+  - **AWS:** CloudWatch a US$ 0,01 por 1.000 métricas (não entra no grátis) e Cost Explorer a US$ 0,01 por leitura (no máximo a cada 12 h);
+  - **Oracle:** Object Storage contado contra as 50 mil requisições grátis do mês;
+  - **Cloudflare:** a lista de buckets do R2 é contada contra o 1 milhão de operações grátis. O Analytics de tráfego e do R2 vem com o plano, sem preço por consulta publicado, e tem limite de 300 consultas a cada 5 min;
+  - **Supabase e Render:** a API não cobra por leitura.
+- **Sem buracos nos gráficos:** toda coleta busca até as últimas 24 h de métricas (AWS e Oracle buscavam 3 h). Assim, um intervalo longo ou o modo manual não perde dados das últimas 24 h.
+- **AWS mais barata em janelas longas:** cada chamada ao CloudWatch leva só as métricas que cabem numa página, para nenhuma ser pedida (e cobrada) duas vezes.
+- **Testado:** 7 testes novos (374 no total) e typecheck passando. A tela foi conferida em 390 px e 1280 px.
+
+## Oracle Cloud: discos, buckets e uso do Always Free · 06/12
+
+- **Discos:** boot volumes e block volumes de todos os compartimentos, com tamanho e estado, e quantos backups de volume existem. Disco com defeito (`FAULTY`) aparece fora do ar.
+- **Buckets do Object Storage:** tamanho e número de arquivos (aproximados) e se o bucket é público. **Bucket público pede atenção**, porque qualquer pessoa com o endereço lê os arquivos. O Aero nunca lê o conteúdo.
+- **Uso do Always Free:** um item novo mostra quanto você usa do grátis da Oracle (A1, VMs Micro, discos, backups e Object Storage) e avisa quando algo passa do limite (ou quando disco e arquivos chegam a 90 %). Usar a A1 inteira é o plano normal e não gera aviso.
+- **Economia de requisições:** o Object Storage grátis tem 50 mil requisições por mês. Por isso buckets e o uso do grátis são lidos **uma vez por hora** (~5 mil por mês); o resto continua a cada coleta.
+- **Política da Oracle:** duas linhas novas (`inspect volume-family` e `read buckets`). Sem elas, o resto funciona e a tela diz o que falta.
+- **Decidido:** em produção o banco sai do Supabase e vai para a VM da Oracle (Postgres + TimescaleDB), com backup diário no Object Storage. Fica para a Parte 7.
+- **Testado:**
+  - 13 testes novos (conector e textos da tela);
+  - o teste de ponta a ponta com o SDK oficial e o servidor falso da Oracle passou a cobrir discos, backups e Object Storage (assinatura, campos de tamanho, leitura de hora em hora, falta de permissão).
+  - Ele achou e corrigiu: Object Storage aparecia como "0 de 20 GB" quando a leitura falhava, e a A1 parada contava no limite.
+- **Correção:** o limite da A1 é 2 OCPUs e 12 GB no total (uma decisão anotada dizia 4 e 24).
+
+## Integração Oracle Cloud · 06/12
+
+- **Oracle Cloud nas Integrações** (Integrações → Oracle Cloud → Conectar), só leitura:
+  - mostra as **instâncias de computação** de todos os compartimentos, com forma, OCPUs, memória e estado. Instância parada aparece como "Dormindo", sem alerta;
+  - lê a cada 5 min **CPU, memória e rede** de cada instância;
+  - instâncias **Always Free** (A1 e E2.1.Micro) ganham uma nota e um aviso quando o uso fica baixo: a Oracle pode recuperar VM Always Free ociosa (7 dias com CPU, rede e memória abaixo de 20 %).
+- **Credencial:** chave de API de um usuário só de leitura, com uma política de 4 linhas (passo a passo na tela e em `docs/conectores.md`). A chave privada é colada num campo de várias linhas, mascarado, e vai cifrada para o banco como as outras.
+- **O Claude conhece a Oracle:** documentação da Oracle conta como fonte oficial, e 4 limites do Always Free (conferidos na página oficial em 06/12) entram na lista de limites conhecidos.
+- **Migração 0019:** provedor `oracle` e os 4 fatos.
+- **Anotado para a produção:** o Resend sem domínio próprio só entrega e-mail para o dono da conta. Com o domínio da Parte 7, verificar o domínio no Resend para enviar a qualquer pessoa.
+- **Teste de ponta a ponta com o SDK oficial** contra um servidor falso da Oracle, que confere a assinatura de cada requisição como a Oracle faz: assinatura (GET e POST), paginação, estados, métricas e erros (chave errada, sem permissão, 429, 500) ok. Achou e corrigiu:
+  - **máquina "apagada" por engano:** se a Oracle falhasse uma vez ao listar um compartimento, as VMs dali apareciam como "não encontrado no provedor". Agora, quando uma listagem falha, o Aero não dá nada como sumido naquela coleta. **O mesmo valia para a AWS** (ex.: sem permissão para Lambda), e foi corrigido também;
+  - o mesmo aviso aparecia repetido, um por compartimento; agora aparece uma vez;
+  - instância sem nome aparece como "instância …abc123".
+- **Testado:** 9 testes novos (359 no total) e typecheck passando. Ainda não testado com uma conta Oracle real.
+
+## Relatório geral de todos os sites · 06/12
+
+- **Relatório do mês com "Todos os sites"** (`/relatorio`): é o padrão para quem tem mais de um site. Cada site continua com o próprio relatório, a um toque.
+  - **Resumo:** % no ar, incidentes, tempo médio até resolver e cartões concluídos, cada um com a comparação com o mês anterior. Melhorou fica em verde-menta; piorou, em âmbar;
+  - **Comparação entre sites:** uma tabela (no celular, um cartão por site) com % no ar, incidentes (e quantos no mês anterior), tempo médio, cartões, horas de manutenção e requisições. O site que mais precisa de atenção vem primeiro;
+  - **Tráfego e desempenho:** requisições do mês por provedor, comparadas com o mês anterior, a hora de pico, a latência média e a pior hora (p95);
+  - **Custos:** a AWS no mês, com previsão e serviços mais caros, e o seu gasto com o Claude (manual, automático e por modelo);
+  - **Provedores e recursos:** cada integração com o estado, as coletas ok e com falha no mês, os recursos novos, os que sumiram do provedor e os removidos, além dos que mais caíram, ficaram lentos ou dormiram.
+- **Sem IPs:** o relatório só usa números somados. O Aero não guarda IP nem dado de quem visita os sites (sua escolha).
+- **Permissões:** cada bloco, e cada célula da tabela, só aparece para quem pode ver aquilo no site. Custos de nuvem exigem "Ver custos", e o gasto do Claude é sempre só o seu.
+- **Para ter histórico daqui para frente:**
+  - o worker passa a contar as coletas ok/falhas por mês;
+  - na virada do mês, guarda o último custo lido da AWS (aparece como "aprox.", porque o Cost Explorer só informa o mês corrente);
+  - os recursos passam a guardar quando foram vistos pela primeira vez. Os de antes de hoje ficam sem data.
+- **Migração 0018:** `resources.created_at`.
+- **API nova:** `GET /api/me/report?month=AAAA-MM`.
+- **Testado** contra o banco local com três contas: a dona vê tudo; Ana (só visualização) não vê quadro nem custos; João vê só a loja, com custos. As telas foram conferidas em 390 px e 1280 px, e o relatório de um site continua igual.
+
+## Claude automático e cache de documentação (Parte 6b) · 06/12
+
+- **Diagnóstico automático dos críticos** (Conta → Claude → Diagnóstico automático → Incidentes críticos):
+  - se um incidente crítico continuar aberto por mais de 1 minuto, o Claude já diagnostica sozinho. Um problema que some em menos de 1 minuto não gasta nada;
+  - é um diagnóstico por incidente. Se o mesmo problema foi diagnosticado nas últimas 6 horas, a resposta anterior é **reaproveitada, sem novo custo**, com link para o incidente anterior;
+  - num site compartilhado, paga **uma pessoa só**, entre quem ligou o automático: o dono da conta primeiro. Só roda se um diagnóstico típico ainda couber no teto dela;
+  - se o incidente se resolver antes de o diagnóstico começar, nada é gasto;
+  - o painel do incidente mostra "automático por…" no lugar de "pedido por…".
+- **O Claude gasta menos com documentação:**
+  - os trechos de documentação oficial que ele cita ficam guardados por 7 dias. Na próxima pergunta parecida, ele lê do Aero em vez de pagar uma nova busca na web;
+  - uma lista de **limites conhecidos dos provedores**, cada um com a página oficial: o Render grátis dorme após 15 min, o Supabase grátis pausa após 1 semana parada, a cota grátis do R2, o preço do Cost Explorer e o limite do Atlas grátis. Os 9 fatos foram conferidos nas páginas oficiais em 06/12;
+  - fonte vinda daqui conta como **verificada** (✓).
+- **O Claude também lê o custo do mês** (AWS) para quem pode ver custos no site.
+- **Por dentro:**
+  - ferramentas novas no `@aero/mcp`: `get_costs`, `get_provider_limits` e `search_docs_cache`;
+  - `@aero/ai/auto` decide quem paga e quando roda;
+  - o worker procura incidentes para o automático a cada 30 s e apaga os trechos vencidos de hora em hora.
+- **Migração 0017:** `doc_snippets` e `provider_facts` (já com os 9 fatos).
+- **Testado** com um Claude de mentira contra o banco local, em 17 conferências: espera de 1 min, sem duplicar, fontes verificadas, gasto gravado, trecho guardado e achado de novo, reaproveitamento sem custo, blip sem gasto, automático desligado e limpeza dos vencidos. **Ainda não testado com a sua chave de verdade**, e o painel ainda não foi conferido em 390 px e 1280 px.
+- **Fica para depois:** push "o Claude diagnosticou" e comparação do custo com o mês anterior.
+
+## Diagnóstico do Claude (Parte 6a) · 03/12
+
+- **Diagnosticar com Claude** na página de cada incidente, para quem pode pedir diagnóstico no site:
+  - o Claude lê o incidente pelas ferramentas do Aero e pode consultar a documentação oficial dos provedores (só domínios oficiais, até o limite de buscas que você escolheu);
+  - a resposta chega em segundos: resumo, causa provável, até 5 passos, evidências, fontes e o que não deu para afirmar;
+  - cada fonte aparece **verificada** (✓) ou **não verificada** (em âmbar). Fonte que não veio da busca da própria conversa, ou que não é de domínio oficial, rebaixa a confiança para "baixa";
+  - **Diagnosticar de novo** refaz; o painel mostra quem pediu, o modelo e quando. O custo só aparece para quem pagou.
+- **Usa a sua chave e respeita o seu teto:** sem chave, o painel leva a Conta → Claude. Ao chegar no teto mensal, o pedido é recusado, e um diagnóstico em andamento para antes de passar do teto. O gasto de cada diagnóstico entra no "gasto do mês".
+- **Nada muda na sua infraestrutura:** as ferramentas só leem, e só dos sites em que quem pediu pode usar o Claude. Números de métricas só para quem pode vê-las. Segredos (cabeçalhos do Uptime, chaves, tokens) nunca são enviados ao Claude.
+- **Por dentro:**
+  - pacote novo `@aero/mcp`, com as ferramentas `get_incident_context`, `list_resources`, `get_metrics` e `get_events`. Respostas resumidas (estatísticas + até 24 pontos), com teto de tamanho, seleção de campos e sempre iguais para os mesmos dados (cache de prompt);
+  - `@aero/ai/diagnosis`, com o loop do Claude, a resposta estruturada (`submit_diagnosis`) e a conferência das fontes;
+  - o worker pega os pedidos da fila a cada 5 s, um por vez, e marca como falho o que ficou travado por mais de 10 min;
+  - o histórico do incidente registra "pediu um diagnóstico ao Claude".
+- **Migração 0016:** `ai_diagnoses` (no máximo um diagnóstico em andamento por incidente).
+- **Testado** com um Claude de mentira contra o banco local: fila, pedido duplicado barrado, ferramentas com dados reais (4.280 medições viram 12 pontos), fonte inventada marcada, gasto e histórico gravados, observador sem permissão barrado e diagnóstico travado encerrado. **Ainda não testado com a sua chave de verdade.**
+- **Fica para depois:** diagnóstico automático dos críticos e cache de documentação (6b), ações propostas com aprovação (6c) e o `aero-mcp` no Claude Code e no Claude Desktop (6d).
+
 ## Banco local sempre de pé · 03/12
 
 - O Postgres e o Redis do Docker passaram a **voltar sozinhos** quando o Docker reinicia (`restart: unless-stopped`). Só param com `npm run db:down`.

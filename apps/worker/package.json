@@ -9,12 +9,15 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@aero/ai": "*",
     "@aero/board": "*",
     "@aero/connectors": "*",
     "@aero/crypto": "*",
     "@aero/db": "*",
+    "@aero/mcp": "*",
     "@aero/notify": "*",
     "@aero/permissions": "*",
+    "@anthropic-ai/sdk": "^1.16.0",
     "bullmq": "^6.7.10",
     "ioredis": "^6.1.0"
   }

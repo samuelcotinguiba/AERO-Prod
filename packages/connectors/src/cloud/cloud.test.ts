@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { awsConnector, awsError, costPeriod, mapAws, metricQueries, parseAwsCreds, summarizeCosts, type AwsApi } from "./aws";
+import { awsConnector, awsError, costPeriod, mapAws, metricBatchSize, metricQueries, parseAwsCreds, summarizeCosts, type AwsApi } from "./aws";
 import { cloudflareConnector, mapTraffic, parseCloudflareCreds } from "./cloudflare";
 import { bytesPt, latestSizes, mapR2Metrics, opClass } from "./cloudflare-r2";
 import * as fx from "./fixtures";
 import { mapRequests, parseRenderCreds, renderConnector, serviceVerdict, type RenderService } from "./render";
 import { mapApiCounts, mapProjects, parseSupabaseCreds, restSchemas, supabaseConnector, withHealth } from "./supabase";
-import { ConnectorError, POLL_INTERVALS, collectWindow, maskSecret, pool } from "./types";
+import { ConnectorError, MAX_BACKFILL_SEC, POLL_INTERVALS, collectWindow, maskSecret, pool } from "./types";
+import { oracleConnector } from "./oracle";
 
 const awsCreds = {
   accessKeyId: "AKIAIOSFODNN7EXAMPLE",
@@ -163,6 +164,10 @@ describe("AWS", () => {
     expect(res.account).toBe("conta 1234…9012");
     expect(res.resources).toHaveLength(6);
     expect(res.warnings).toEqual([]);
+    expect(res.incomplete).toBe(false);
+    // what this sync spent, for the monthly estimate: every metric query once + one Cost Explorer request
+    expect(res.usage?.costExplorerRequests).toBe(1);
+    expect(res.usage?.cloudwatchMetrics).toBeGreaterThan(0);
     const cpu = res.metrics.filter((m) => m.name === "cpu.percent");
     expect(cpu.map((m) => m.value)).toEqual([41.5, 47.25, 12]);
     expect(res.metrics.find((m) => m.name === "db.connections")?.value).toBe(7);
@@ -206,6 +211,7 @@ describe("AWS", () => {
     expect(res.resources.filter((r) => r.kind === "lambda.function")).toHaveLength(0);
     expect(res.resources.length).toBe(4);
     expect(res.warnings).toEqual(["Sem permissão para listar funções Lambda em us-east-1 (lambda:ListFunctions).", "Sem permissão para ver custos (ce:GetCostAndUsage)."]);
+    expect(res.incomplete).toBe(true); // Lambdas not read must not look deleted
     expect(res.cost).toBeNull();
   });
 
@@ -517,7 +523,15 @@ describe("safe error logging", () => {
 });
 
 describe("poll intervals", () => {
-  it("1, 5, 10 or 30 min (the same choices the screen offers)", () => expect([...POLL_INTERVALS]).toEqual([60, 300, 600, 1800]));
+  it("manual, minutes up to 24 h (the same choices the screen offers)", () => expect([...POLL_INTERVALS]).toEqual([0, 60, 300, 600, 1800, 3600, 10800, 21600, 43200, 86400]));
+  it("every connector reads back as far as the longest interval, so no choice leaves gaps", () => {
+    for (const c of [awsConnector(), cloudflareConnector(), supabaseConnector(), renderConnector(), oracleConnector()]) expect(c.maxBackfillSec).toBeGreaterThanOrEqual(MAX_BACKFILL_SEC);
+  });
+  it("a 24 h window still fits one GetMetricData page per call (no metric billed twice)", () => {
+    const w = (h: number) => ({ start: new Date(0), end: new Date(h * 3600_000) });
+    expect(metricBatchSize(w(0.25))).toBe(500);
+    expect(metricBatchSize(w(24))).toBe(350); // 288 points × 350 = 100,800
+  });
 });
 
 describe("Render", () => {

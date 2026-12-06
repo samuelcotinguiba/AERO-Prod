@@ -1,0 +1,8 @@
+# HTTPS automático (Let's Encrypt) para o endereço do Aero, ex.: aero-samuel.duckdns.org.
+# Trocar pelo domínio próprio depois: mude AERO_HOST no .env e rode ./update.sh.
+{$AERO_HOST} {
+	encode zstd gzip
+	# O IP real do visitante vai no X-Forwarded-For (o Caddy descarta o que o visitante mandou).
+	reverse_proxy web:3000
+	# Sem log de acesso: o Aero não guarda o IP de quem visita (decisão de 06/12).
+}

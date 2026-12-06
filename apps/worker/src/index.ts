@@ -3,12 +3,14 @@
  * `collect` runs uptime probes and cloud syncs (discover → collect → write metrics).
  * `calendar` writes incidents and card due dates into each connected person's Google Agenda.
  * `evaluate-alerts` opens/resolves incidents every 30 s; `send-push` sends Web Push and e-mail digests.
- * Phase 6 adds `ai-diagnose` and `ai-execute-action`.
+ * `ai` runs queued Claude diagnoses every 5 s (Parte 6a) and queues automatic ones for critical incidents
+ * every 30 s (Parte 6b); `ai-execute-action` comes with Parte 6c.
  */
 import { Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 import { createDb, pruneMetrics, rollupMetrics } from "@aero/db";
 import { createPushSender, normalizeSubject, vapidFromEnv } from "@aero/notify/push";
+import { enqueueAutoDiagnoses, purgeDocSnippets, runQueuedDiagnoses } from "./ai";
 import { evaluateAlerts } from "./alerts";
 import { notifyIncident, runDigest } from "./notifications";
 import { purgeArchivedCards } from "./board";
@@ -49,7 +51,9 @@ const db = createDb();
 const collectQueue = new Queue(QUEUES.collect, { connection });
 const pushQueue = new Queue(QUEUES.push, { connection });
 const alertsQueue = new Queue(QUEUES.alerts, { connection });
+const aiQueue = new Queue(QUEUES.ai, { connection });
 collectQueue.on("error", warnRedis);
+aiQueue.on("error", warnRedis);
 pushQueue.on("error", warnRedis);
 alertsQueue.on("error", warnRedis);
 
@@ -102,7 +106,10 @@ const worker = new Worker(
     if (job.name === "github") return runGithubSync(db, job.data.integrationId);
     if (job.name === "probe") return runCheck(db, job.data.resourceId);
     if (job.name === "rollup") return { buckets: await rollupMetrics(db, new Date(), job.data.backfill === true) };
-    if (job.name === "prune") return pruneMetrics(db);
+    if (job.name === "prune") {
+      const [metrics, docs] = await Promise.all([pruneMetrics(db), purgeDocSnippets(db)]);
+      return { metrics, docSnippets: docs };
+    }
     if (job.name === "cards-purge") return purgeArchivedCards(db);
   },
   // Limit concurrency so targets and provider APIs aren't hammered.
@@ -122,6 +129,14 @@ const alerter = new Worker(
   { connection, concurrency: 1 },
 );
 alerter.on("error", warnRedis);
+
+// Claude diagnoses: the API leaves a `queued` row; every 5 s one runner claims and runs it (concurrency 1).
+// Automatic diagnosis (Parte 6b): every 30 s, critical incidents of people who turned it on go to the same queue.
+await aiQueue.upsertJobScheduler("ai-tick", { every: 5_000 }, { name: "diagnose", data: {} });
+await aiQueue.upsertJobScheduler("ai-auto", { every: 30_000 }, { name: "auto", data: {} });
+const aiWorker = new Worker(QUEUES.ai, async (job) => (job.name === "auto" ? enqueueAutoDiagnoses(db) : runQueuedDiagnoses(db)), { connection, concurrency: 1 });
+aiWorker.on("error", warnRedis);
+aiWorker.on("failed", (job, err) => console.error(`[ai] job ${job?.id} failed:`, err.message));
 alerter.on("failed", (job, err) => console.error(`[alerts] job ${job?.id} failed:`, err.message));
 worker.on("failed", (job, err) => console.error(`[collect] job ${job?.id} failed:`, err.message));
 console.log("worker up, listening on", Object.values(QUEUES).join(", "));
@@ -130,6 +145,8 @@ const shutdown = async () => {
   await worker.close();
   await notifier.close();
   await alerter.close();
+  await aiWorker.close();
+  await aiQueue.close();
   await alertsQueue.close();
   await collectQueue.close();
   await pushQueue.close();

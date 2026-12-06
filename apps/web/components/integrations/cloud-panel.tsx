@@ -4,7 +4,7 @@ import { Cloud, KeyRound, LoaderCircle, Plus, RefreshCw, Trash2, TriangleAlert }
 import { useCallback, useEffect, useState } from "react";
 import { StatusDot, StatusPill } from "@/components/status";
 import { ApiError, relativeTime } from "@/lib/api";
-import { CLOUD_PROVIDERS, POLL_CHOICES, fmtMoney, pollLabel, type CloudIntegration, type CloudProvider, type SiteIntegrationsView } from "@/lib/integrations";
+import { CLOUD_PROVIDERS, POLL_CHOICES, fmtMoney, pollEstimate, pollPhrase, type CloudIntegration, type CloudProvider, type SiteIntegrationsView } from "@/lib/integrations";
 import { integrationsApi } from "@/lib/integrations-client";
 import { ConnectSheet, Switch } from "./connect-sheet";
 
@@ -20,6 +20,7 @@ const POLL_HINT: Record<CloudProvider, string> = {
   cloudflare: "Mais rápido só atualiza o estado antes: o tráfego e o R2 chegam por hora fechada.",
   supabase: "Mais rápido avisa antes se um serviço do projeto cair; as requisições chegam por hora.",
   render: "Mais rápido avisa antes de queda e de deploy que falhou. Não acorda o serviço: o Aero só fala com a API do Render.",
+  oracle: "Mais rápido só atualiza o estado antes: as métricas chegam em blocos de 5 min, e o Monitoring é grátis no Always Free.",
 };
 
 function IntegrationBlock({
@@ -70,7 +71,7 @@ function IntegrationBlock({
         <div className="min-w-0 flex-1">
           <p className="truncate text-[14px] font-medium text-ink">{i.name}</p>
           <p className="truncate font-mono text-[11px] text-ink-faint">
-            {i.lastSyncAt ? `coletado ${relativeTime(i.lastSyncAt)}` : "primeira coleta em andamento…"} · a cada {pollLabel(i.pollIntervalSec)}
+            {i.lastSyncAt ? `coletado ${relativeTime(i.lastSyncAt)}` : "primeira coleta em andamento…"} · {pollPhrase(i.pollIntervalSec)}
             {i.manageable ? ` · ${linked}/${i.resources.length} neste site` : ""}
           </p>
         </div>
@@ -147,22 +148,31 @@ function IntegrationBlock({
 
       {i.manageable ? (
         <div className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[12px] text-ink-soft">Coletar a cada</span>
-            <div className="segmented" role="group" aria-label={`Intervalo de coleta de ${i.name}`}>
+          <label className="flex flex-wrap items-center gap-2 text-[12px] text-ink-soft">
+            Coletar
+            <select
+              value={i.pollIntervalSec}
+              disabled={!!busy}
+              aria-label={`Intervalo de coleta de ${i.name}`}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                if (v !== i.pollIntervalSec) act("poll", () => integrationsApi.update(siteId, i.id, { pollIntervalSec: v }), `${i.name}: ${pollPhrase(v)}.`);
+              }}
+              className="min-w-0 max-w-full rounded-[8px] border border-line bg-bg px-2 py-1.5 font-mono text-[12px] text-ink [color-scheme:dark]"
+            >
               {POLL_CHOICES.map((c) => (
-                <button
-                  key={c.value}
-                  type="button"
-                  aria-pressed={i.pollIntervalSec === c.value}
-                  disabled={!!busy}
-                  onClick={() => i.pollIntervalSec !== c.value && act("poll", () => integrationsApi.update(siteId, i.id, { pollIntervalSec: c.value }), `${i.name}: coleta a cada ${c.label}.`)}
-                >
-                  {c.label}
-                </button>
+                <option key={c.value} value={c.value}>
+                  {c.value === 0 ? "manual (só no Coletar agora)" : `a cada ${c.label}`} · {pollEstimate(i.provider, c.value, i.usage).short}
+                </option>
               ))}
-            </div>
-          </div>
+            </select>
+          </label>
+          <ul className="flex flex-col gap-0.5 text-[11px] text-ink-faint">
+            {pollEstimate(i.provider, i.pollIntervalSec, i.usage).lines.map((l) => (
+              <li key={l}>{l}</li>
+            ))}
+            {i.pollIntervalSec === 0 ? <li>Manual: nada é lido sozinho e não há alertas desta conta até você tocar em Coletar agora. Cada coleta busca até as últimas 24 h de métricas.</li> : null}
+          </ul>
           <p className="text-[11px] text-ink-faint">{POLL_HINT[i.provider]}</p>
         </div>
       ) : null}

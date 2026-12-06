@@ -20,6 +20,7 @@
     "keys:rotate": "npm run keys:rotate -w @aero/api",
     "env:check": "node scripts/env.mjs",
     "env:sync": "node scripts/env.mjs sync",
+    "deploy:env": "node scripts/deploy-env.mjs",
     "push:keys": "node scripts/push-keys.mjs"
   },
   "packageManager": "npm@11.20.0",

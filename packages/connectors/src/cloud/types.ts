@@ -14,11 +14,30 @@ export interface CostSummary {
 
 /**
  * How often a cloud integration can be polled (seconds), chosen per integration in Integrações.
- * Faster only refreshes the status sooner: metrics still arrive per finished period (5 min / 1 h),
- * so paid reads (AWS CloudWatch) don't grow with it.
+ * 0 = manual: only when someone taps "Coletar agora". Faster than the provider's period only refreshes
+ * the status sooner; paid reads (AWS CloudWatch, per metric requested) grow with the number of
+ * metric windows, so slower intervals cost less. Up to 24 h, which is also how far back a sync reads.
  */
-export const POLL_INTERVALS = [60, 300, 600, 1800] as const;
+export const POLL_INTERVALS = [0, 60, 300, 600, 1800, 3600, 10800, 21600, 43200, 86400] as const;
 export type PollInterval = (typeof POLL_INTERVALS)[number];
+export const POLL_MANUAL = 0;
+/** How far back any sync reads metrics: the longest interval, so no choice leaves gaps. */
+export const MAX_BACKFILL_SEC = 24 * 3600;
+
+/**
+ * What one sync spent of paid or limited API reads, for the monthly estimate on the integration.
+ * A connector sets only what it measured in that sync; the worker keeps the last value of each.
+ */
+export interface SyncUsage {
+  /** AWS CloudWatch metrics requested with GetMetricData (US$ 0,01 per 1,000; no free tier). Syncs with a metric window. */
+  cloudwatchMetrics?: number;
+  /** AWS Cost Explorer requests (US$ 0,01 each), every 12 h at most. */
+  costExplorerRequests?: number;
+  /** OCI Object Storage requests (50,000 a month free), hourly at most. */
+  objectStorageRequests?: number;
+  /** Cloudflare R2 bucket listings (may count as Class A: 1 million a month free, then US$ 4,50 per million). */
+  r2ListRequests?: number;
+}
 
 /** Complete metric periods to fetch now: [start, end). Disjoint windows = no duplicated samples. */
 export interface SyncWindow {
@@ -33,15 +52,28 @@ export interface SyncResult {
   metrics: MetricPoint[];
   /** Partial problems (a permission missing for one service). The rest still works. */
   warnings: string[];
+  /**
+   * Some resource listing failed (permission or a provider hiccup), so `resources` may be missing
+   * some that still exist: the worker must not mark absent ones as gone from the provider.
+   */
+  incomplete?: boolean;
+  /**
+   * Kinds deliberately not read this time (a rate-limited API read once an hour, like OCI buckets):
+   * the worker keeps those resources as they are, without marking them gone.
+   */
+  unreadKinds?: string[];
   /** Only when asked for (`wantCost`) and the provider has costs. */
   cost?: CostSummary | null;
   /** How the metric reads went (counts, times, HTTP status; never a secret), kept for `db:status --integracoes`. */
   metricsNote?: string;
+  usage?: SyncUsage;
 }
 
 export interface SyncOptions {
-  /** null = discovery only (connect screen, "Testar conexão"). */
+  /** null = no metrics this time (connect screen, or no finished period yet). */
   window: SyncWindow | null;
+  /** The connect screen ("Testar conexão" / "Conectar"): read everything once, even the hourly parts. */
+  discovery?: boolean;
   wantCost?: boolean;
   now?: Date;
 }

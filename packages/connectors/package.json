@@ -19,6 +19,11 @@
     "@aws-sdk/client-elastic-load-balancing-v2": "^3.1178.0",
     "@aws-sdk/client-lambda": "^3.1178.0",
     "@aws-sdk/client-rds": "^3.1178.0",
-    "@aws-sdk/client-sts": "^3.1178.0"
+    "@aws-sdk/client-sts": "^3.1178.0",
+    "oci-common": "^2.148.0",
+    "oci-core": "^2.148.0",
+    "oci-identity": "^2.148.0",
+    "oci-monitoring": "^2.148.0",
+    "oci-objectstorage": "^2.148.0"
   }
 }

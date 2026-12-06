@@ -52,8 +52,18 @@ export function createLimiter(limits: Record<Kind, number> = LIMITS, windowMs = 
  */
 export function clientIp(socketIp: string | undefined, forwardedFor: string | string[] | undefined): string {
   const ip = socketIp ?? "unknown";
-  const local = ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1";
+  // The web app forwards /api/*: from this machine in development, from the Docker network in production
+  // (the API port is never published there, so only the web container can reach it).
+  const local = ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1" || isPrivate(ip);
   const header = Array.isArray(forwardedFor) ? forwardedFor[0] : forwardedFor;
   const first = header?.split(",")[0]?.trim();
   return local && first ? first : ip;
+}
+
+/** RFC 1918 addresses (Docker networks), IPv4 or IPv4-mapped IPv6. */
+function isPrivate(ip: string): boolean {
+  const m = /^(?:::ffff:)?(\d+)\.(\d+)\.\d+\.\d+$/.exec(ip);
+  if (!m) return false;
+  const [a, b] = [Number(m[1]), Number(m[2])];
+  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
 }

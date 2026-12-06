@@ -144,3 +144,23 @@ describe("sparkline", () => {
     expect(sparkline("aws", ["x"], new Map())).toEqual([0, 0]);
   });
 });
+
+describe("resourceDetail · Oracle storage and Always Free", () => {
+  const r = (kind: string, meta: Record<string, unknown>, status: "healthy" | "degraded" = "healthy") => resourceDetail({ kind, name: "x", status, meta }, undefined, false);
+  it("disks and buckets show their size even without metrics.view", () => {
+    expect(r("oci.boot_volume", { sizeGb: 47, compartment: "prod" })).toBe("47 GB · compartimento prod");
+    expect(r("oci.bucket", { sizeBytes: 3.5 * 1024 ** 3, objects: 1, public: false })).toBe("3,5 GB · 1 objeto · privado");
+    expect(r("oci.bucket", { sizeBytes: 5 * 1024 ** 2, objects: 1200, public: false })).toBe("5 MB · 1.200 objetos · privado");
+    expect(r("oci.bucket", { public: true, note: "bucket público: qualquer pessoa com o endereço lê os arquivos" }, "degraded")).toMatch(/público/);
+  });
+  it("Always Free: the problem first, else each item used/limit", () => {
+    const items = [
+      { key: "a1Ocpus", used: 2, limit: 2, unit: "OCPU" },
+      { key: "volumeGb", used: 144, limit: 200, unit: "GB" },
+      { key: "objectGb", used: 3.5, limit: 20, unit: "GB" },
+    ];
+    expect(r("oci.free_tier", { items })).toBe("A1 2/2 · discos 144/200 GB · Object Storage 3,5/20 GB");
+    expect(r("oci.free_tier", { items, note: "Discos perto do limite grátis (185 de 200 GB)" }, "degraded")).toMatch(/^Discos perto/);
+  });
+});
+

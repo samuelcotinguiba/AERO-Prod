@@ -1,4 +1,4 @@
-# Conectores de nuvem (AWS, Cloudflare, Supabase, Render)
+# Conectores de nuvem (AWS, Cloudflare, Supabase, Render, Oracle Cloud)
 
 Todos são **só leitura**. A chave é digitada na tela **Integrações → (provedor) → Conectar**, testada antes de ser salva, guardada criptografada no banco (`@aero/crypto`, envelope) e nunca volta para a tela. Nenhuma chave de nuvem vai para o `.env` ou para arquivos.
 
@@ -108,6 +108,66 @@ Em **Zone Resources**, escolha `Include → All zones` ou só as zonas dos seus 
 
 O motivo vai para o incidente ("Último erro: …"). Coleta a cada 5 min (padrão): serviços + 2 chamadas por serviço (3 nos web services free), longe do limite de 400 leituras por minuto do Render.
 
+## Oracle Cloud (OCI)
+
+**O que lê** (SDK oficial `oci-*`, só leituras, na região informada):
+- **Tenancy e compartimentos:** o nome da conta e todos os compartimentos ativos (incluindo os de dentro de outros).
+- **Instâncias de computação** de cada compartimento: forma (shape), OCPUs, memória, estado, domínio de disponibilidade. As terminadas somem da lista.
+- **Métricas** (Monitoring, namespace `oci_computeagent`, períodos de 5 min) das instâncias ligadas: CPU % e memória % (média), bytes de rede recebidos e enviados (soma).
+- **Discos:** boot volumes e block volumes (tamanho, estado, compartimento) e quantos backups de volume existem. A cada coleta.
+- **Object Storage:** cada bucket com tamanho e número de objetos aproximados (a Oracle atualiza esses números algumas vezes por hora) e se é público. **Uma vez por hora** e na tela Conectar, porque o Object Storage grátis tem 50 mil requisições por mês: cada leitura gasta ~7 (namespace, lista por compartimento, 1 por bucket), cerca de 5 mil por mês. O Aero nunca lê o conteúdo dos arquivos.
+- **Uso do Always Free** (um recurso só, também de hora em hora): quanto a tenancy usa do grátis, conferido na página oficial em 06/12.
+
+  | Item | Grátis | Conta como usado | Avisa |
+  |---|---|---|---|
+  | OCPUs e memória Ampere A1 | 2 OCPUs e 12 GB no total | instâncias A1 ligadas (o grátis é em horas de uso; parada não gasta) | só se passar |
+  | VMs E2.1.Micro | 2 | todas que não foram terminadas | só se passar |
+  | Discos (boot + block) | 200 GB | soma dos tamanhos | a partir de 90 % |
+  | Backups de volume | 5 | os que existem | só se passar |
+  | Object Storage | 20 GB (conta só grátis; conta paga: 10 GB por camada) | soma dos buckets | a partir de 90 % |
+
+  Usar a A1 inteira (2 OCPUs, 12 GB) é o plano normal e não gera aviso. Um item cuja listagem falhou fica de fora, nunca aparece como 0.
+
+**Credencial:** uma **chave de API** (par RSA) de um usuário só de leitura. Cinco campos: OCID da tenancy, OCID do usuário, fingerprint, região (ex.: `sa-saopaulo-1`) e a chave privada (`-----BEGIN PRIVATE KEY-----`). Chave com senha não é aceita. A chave pode ser colada inteira; se as quebras de linha virarem espaços, o Aero refaz o PEM.
+
+**Como criar (uma vez, no console da Oracle, como administrador):**
+1. **Identity → Groups:** crie o grupo `AeroLeitura`.
+2. **Identity → Users:** crie o usuário `aero-leitura` e coloque-o no grupo.
+3. **Identity → Policies** (no compartimento raiz), com estas 6 linhas:
+   ```
+   Allow group AeroLeitura to inspect tenancies in tenancy
+   Allow group AeroLeitura to inspect compartments in tenancy
+   Allow group AeroLeitura to read instances in tenancy
+   Allow group AeroLeitura to read metrics in tenancy
+   Allow group AeroLeitura to inspect volume-family in tenancy
+   Allow group AeroLeitura to read buckets in tenancy
+   ```
+   As duas últimas linhas são para discos e buckets; sem elas, o resto funciona e a tela avisa o que falta.
+   (Em domínios de identidade que não são o padrão, use `group '<Domínio>'/'AeroLeitura'`.)
+4. No usuário, **API keys → Add API key → Generate API key pair**: baixe a chave privada e copie o **fingerprint**. O quadro "Configuration file preview" mostra também os OCIDs e a região.
+5. Cole tudo na tela **Integrações → Oracle Cloud → Conectar** e teste.
+
+A chave privada baixada não deve ficar na pasta do projeto: depois de colar, guarde-a num gerenciador de senhas ou apague.
+
+**Estados:**
+
+| Situação | Estado |
+|---|---|
+| `RUNNING` | saudável |
+| `STOPPED` / `STOPPING` | Dormindo (sem alerta) |
+| `TERMINATING` | atenção |
+| `TERMINATED` | some da lista |
+| disco `FAULTY` | fora do ar |
+| bucket público | atenção ("qualquer pessoa com o endereço lê os arquivos") |
+| Uso do Always Free acima do limite (ou disco/Object Storage em 90 %) | atenção, com o item na mensagem |
+| outros (`PROVISIONING`, `STARTING`…) | desconhecido |
+
+**Always Free:** instâncias `VM.Standard.A1.Flex` e `VM.Standard.E2.1.Micro` aparecem com a nota "forma Always Free". A Oracle pode **recuperar** instâncias Always Free paradas de uso: em 7 dias, CPU p95 abaixo de 20 %, rede abaixo de 20 % e (na A1) memória abaixo de 20 %. O detalhe do recurso avisa quando a CPU média fica baixa. Fonte: docs.oracle.com, página "Always Free Resources" (conferida em 06/12).
+
+**Erros:** chave recusada (401) para tudo e marca a integração como "chave inválida". Falta de permissão (404 `NotAuthorizedOrNotFound`) em compartimentos ou métricas vira aviso, e o resto continua; a mensagem diz qual linha da política falta.
+
+**Custo:** as leituras do Monitoring cabem com folga na cota grátis (1 bilhão de pontos lidos por mês). Coleta a cada 5 min (padrão): 5 chamadas por compartimento (instâncias, volumes, boot volumes, 2 de backups) + 4 de métricas; Compute e Block Volume não têm cota de requisições no grátis. O Object Storage fica em ~5 mil das 50 mil requisições do mês.
+
 ## GitHub (quadro)
 
 Um token **fine-grained só de leitura por site**, colado em **Integrações → GitHub no quadro**. A API confere o token no GitHub antes de guardar, e ele fica cifrado (`secretContext.integration(org, "github")`). O worker lê **a cada 1 min**.
@@ -166,8 +226,25 @@ Não monitore pelo Uptime HTTP um endereço de plano free que dorme: cada checag
 
 ## Intervalo de coleta e recursos apagados
 
-- **Intervalo:** cada integração tem um seletor **Coletar a cada 1 / 5 / 10 / 30 min** (padrão: AWS 10 min, os outros 5 min). Coletar mais rápido só atualiza o **estado** antes. As métricas continuam por período fechado (AWS 5 min; Cloudflare, Supabase e Render 1 h), então leituras pagas como o CloudWatch não aumentam. Só quem tem `integrations.manage` muda o intervalo; a API aceita apenas esses quatro valores.
-- **Recurso apagado no provedor:** aparece apagado, como "não encontrado no provedor", sem alertar e fora das contagens da Visão geral. O botão **Remover** apaga o recurso e o histórico dele; a API recusa remover o que o provedor ainda lista.
+- **Intervalo:** cada integração tem o seletor **Coletar**: manual, 1, 5, 10 ou 30 min, ou 1, 3, 6, 12 ou 24 h (padrão: AWS 10 min, os outros 5 min). Ao lado de cada opção aparece **quanto custaria por mês**, calculado com o que a última coleta realmente leu. Só quem tem `integrations.manage` vê e muda; a API aceita apenas esses valores.
+  - **Manual:** nada é lido sozinho (nem alertas daquela conta) até alguém tocar em **Coletar agora**. Mostra o custo de uma coleta.
+  - **Sem buracos:** toda coleta busca até as últimas 24 h de métricas, então qualquer intervalo até 24 h guarda tudo.
+  - **O que custa e o que não custa** (preços oficiais conferidos em 06/12):
+
+    | Provedor | Leitura | Preço | Frequência máxima |
+    |---|---|---|---|
+    | AWS | CloudWatch `GetMetricData` | US$ 0,01 por 1.000 métricas lidas, fora do grátis | 1 por janela de 5 min |
+    | AWS | Cost Explorer | US$ 0,01 por requisição | 1 a cada 12 h |
+    | Oracle | Object Storage (buckets) | 50 mil requisições grátis/mês | 1 por hora |
+    | Oracle | Compute, discos, Monitoring | sem cobrança por leitura no Always Free | cada coleta |
+    | Cloudflare | lista de buckets R2 | pode contar como operação Classe A: 1 milhão grátis/mês, depois US$ 4,50 por milhão | cada coleta |
+    | Cloudflare | Analytics (tráfego, R2) | vem com o plano, sem preço por consulta publicado; 300 consultas a cada 5 min | cada coleta |
+    | Supabase | API de gerenciamento | sem cobrança; 120 por minuto | cada coleta |
+    | Render | API | sem cobrança; 400 leituras por minuto | cada coleta |
+
+    Exemplo AWS com 30 métricas: a cada 5 min ≈ US$ 3,19/mês (CloudWatch US$ 2,59 + Cost Explorer US$ 0,60); a cada 24 h ≈ US$ 0,31/mês. Coletar a cada 1 min custa o mesmo que 5 min, porque as métricas chegam em janelas de 5 min.
+  - **AWS:** cada chamada ao `GetMetricData` leva só as métricas cujos pontos cabem numa página (100.800 pontos), para nenhuma métrica ser pedida, e cobrada, duas vezes.
+- **Recurso apagado no provedor:** aparece apagado, como "não encontrado no provedor", sem alertar e fora das contagens da Visão geral. Se alguma listagem falhou na coleta (sem permissão, erro do provedor), nada é marcado como apagado naquela vez. O botão **Remover** apaga o recurso e o histórico dele; a API recusa remover o que o provedor ainda lista.
 
 ## Segurança das chaves
 

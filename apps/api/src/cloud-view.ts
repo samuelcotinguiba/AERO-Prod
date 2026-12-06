@@ -99,6 +99,11 @@ const KIND_PT: Record<string, string> = {
   "render.private_service": "serviço privado",
   "render.background_worker": "worker",
   "render.cron_job": "cron job",
+  "oci.instance": "instância",
+  "oci.boot_volume": "boot volume",
+  "oci.volume": "volume",
+  "oci.bucket": "bucket",
+  "oci.free_tier": "Always Free",
 };
 export const kindLabel = (kind: string) => KIND_PT[kind] ?? kind;
 
@@ -135,6 +140,35 @@ function renderLine(meta: Record<string, unknown>, stats: Map<string, MetricStat
   return parts.join(" · ");
 }
 
+/** "A1 · 2 OCPU · 12 GB" from an OCI instance's meta. */
+function ociShape(meta: Record<string, unknown>): string {
+  const shape = String(meta.shape ?? "").replace(/^VM\.Standard\./, "");
+  const parts = [shape, typeof meta.ocpus === "number" ? `${meta.ocpus} OCPU` : null, typeof meta.memoryGb === "number" ? `${meta.memoryGb} GB` : null].filter(Boolean);
+  return parts.join(" · ");
+}
+
+const num1 = (n: number) => n.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+const FREE_SHORT: Record<string, string> = { a1Ocpus: "A1", a1MemoryGb: "memória", microVms: "Micro", volumeGb: "discos", backups: "backups", objectGb: "Object Storage" };
+
+/**
+ * OCI disks, buckets and the Always Free summary: sizes are configuration, not metrics, so they show
+ * to everyone who sees the resource. Null for other kinds.
+ */
+function ociStorageLine(kind: string, meta: Record<string, unknown>): string | null {
+  if (kind === "oci.volume" || kind === "oci.boot_volume") return [typeof meta.sizeGb === "number" ? `${meta.sizeGb} GB` : null, meta.compartment ? `compartimento ${meta.compartment}` : null].filter(Boolean).join(" · ");
+  if (kind === "oci.bucket") {
+    if (typeof meta.note === "string") return meta.note;
+    const parts = [typeof meta.sizeBytes === "number" ? bytesPt(meta.sizeBytes) : null, typeof meta.objects === "number" ? `${meta.objects.toLocaleString("pt-BR")} ${meta.objects === 1 ? "objeto" : "objetos"}` : null, "privado"].filter(Boolean);
+    return parts.join(" · ");
+  }
+  if (kind === "oci.free_tier") {
+    if (typeof meta.note === "string") return meta.note;
+    const items = (Array.isArray(meta.items) ? meta.items : []) as { key: string; used: number; limit: number; unit: string }[];
+    return items.map((i) => `${FREE_SHORT[i.key] ?? i.key} ${num1(i.used)}/${num1(i.limit)}${i.unit === "GB" ? " GB" : ""}`).join(" · ");
+  }
+  return null;
+}
+
 /** One line under the resource name. Without metrics.view, only the state. */
 export function resourceDetail(r: ResourceLike, stats: Map<string, MetricStat> | undefined, withNumbers: boolean): string {
   const meta = (r.meta ?? {}) as Record<string, unknown>;
@@ -148,8 +182,11 @@ export function resourceDetail(r: ResourceLike, stats: Map<string, MetricStat> |
   if (r.kind === "supabase.project" && Array.isArray(meta.unhealthy) && meta.unhealthy.length) return `${(meta.unhealthy as string[]).join(", ")} com problema`;
   if (r.kind === "cloudflare.zone" && meta.state === "pending") return "aguardando apontar os nameservers";
   if (r.kind.startsWith("render.")) return renderLine(meta, stats, withNumbers);
+  const oci = ociStorageLine(r.kind, meta);
+  if (oci !== null) return oci;
   if (!withNumbers || !stats) {
     if (r.kind === "ec2.instance" || r.kind === "rds.instance") return String(meta.type ?? meta.class ?? meta.engine ?? "");
+    if (r.kind === "oci.instance") return ociShape(meta);
     if (r.kind === "lambda.function") return String(meta.runtime ?? "");
     if (r.kind === "cloudflare.r2_bucket") return "bucket R2";
     if (r.kind === "http.endpoint") return typeof meta.lastError === "string" && meta.lastError ? String(meta.lastError) : "";
@@ -164,6 +201,16 @@ export function resourceDetail(r: ResourceLike, stats: Map<string, MetricStat> |
       if (cpu) parts.push(`CPU ${Math.round(cpu.last)}%`);
       const conns = get("db.connections");
       if (conns) parts.push(`${Math.round(conns.last)} conexões`);
+      break;
+    }
+    case "oci.instance": {
+      const cpu = get("cpu.percent");
+      const mem = get("mem.percent");
+      if (cpu) parts.push(`CPU ${Math.round(cpu.last)}%`);
+      if (mem) parts.push(`memória ${Math.round(mem.last)}%`);
+      if (!parts.length) parts.push(ociShape(meta) || "sem métricas (instale o Oracle Cloud Agent)");
+      // Always Free: Oracle may reclaim an instance idle for 7 days (CPU p95, network and, on A1, memory under 20%).
+      if (meta.alwaysFreeShape && cpu && cpu.avg < 20 && (!mem || mem.avg < 20)) parts.push("ociosa em 24 h: a Oracle pode recuperar máquina grátis parada 7 dias");
       break;
     }
     case "lambda.function": {
@@ -229,6 +276,7 @@ export const SPARK_METRIC: Record<string, { names: string[]; mode: "sum" | "avg"
   cloudflare: { names: ["cf.requests"], mode: "sum" },
   supabase: { names: ["supabase.requests"], mode: "sum" },
   render: { names: ["render.requests"], mode: "sum" },
+  oracle: { names: ["cpu.percent"], mode: "avg" },
 };
 export const SPARK_FALLBACK: Record<string, { names: string[]; mode: "sum" | "avg" }> = {
   aws: { names: ["lambda.invocations", "http.requests"], mode: "sum" },

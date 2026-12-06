@@ -39,6 +39,7 @@ const METRICS: Record<string, MetricSpec> = {
 const KEY_METRIC: Record<string, string> = {
   "http.endpoint": "http.latency_ms",
   "ec2.instance": "cpu.percent",
+  "oci.instance": "cpu.percent",
   "rds.instance": "cpu.percent",
   "lambda.function": "lambda.errors",
   "elb.alb": "http.5xx",

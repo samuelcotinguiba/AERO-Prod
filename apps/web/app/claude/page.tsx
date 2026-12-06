@@ -306,7 +306,7 @@ export default function ClaudePage() {
               <p className="text-[12px] leading-relaxed text-ink-soft">
                 {s.autoDiagnose === "off"
                   ? "Desligado: o Claude só roda quando você pede, no incidente."
-                  : "Ligado: quando abrir um incidente crítico num site seu, o Claude já diagnostica com a sua chave (um diagnóstico por incidente, sem repetir)."}
+                  : "Ligado: se um incidente crítico ficar aberto por mais de 1 minuto num site seu, o Claude já diagnostica com a sua chave. Um diagnóstico por incidente; se o mesmo problema foi diagnosticado nas últimas 6 horas, a resposta é reaproveitada sem custo. Num site compartilhado, paga só uma pessoa: o dono da conta primeiro."}
               </p>
               <div className="rounded-[10px] border border-line px-3 py-2.5">
                 <p className="text-[12px] text-ink-soft">

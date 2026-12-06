@@ -105,7 +105,13 @@ Atualize CHANGELOG e docs; liste as credenciais mínimas de cada provedor. Pare.
 - **Caminho recomendado:** domínio próprio com a **Cloudflare grátis** na frente do Render e leitura pela API de Analytics da Cloudflare (IPs que mais acessam, países, páginas, erros), com token "Zone Analytics: Read".
 - O dono escolheu deixar para depois.
 
-## Parte 6 — Claude: MCP próprio e ações com aprovação (tela e configurações ✅ 30/11; falta o diagnóstico)
+## Parte 6 — Claude: MCP próprio e ações com aprovação (tela e configurações ✅ 30/11; 6a ✅ 03/12; 6b ✅ 06/12)
+
+Dividida em quatro (decisão de 03/12):
+- **6a ✅ 03/12:** diagnóstico sob demanda na página do incidente: `@aero/mcp` dentro do worker, `submit_diagnosis`, fontes verificadas, teto e gasto.
+- **6b ✅ 06/12:** diagnóstico automático dos críticos (1 min de espera, reaproveita o mesmo problema em 6 h, paga o dono primeiro), `doc_snippets` + `search_docs_cache`, `provider_facts` (9 fatos conferidos) + `get_provider_limits`, `get_costs`. Fica para depois: push "Claude diagnosticou" e comparação de custo com o mês anterior.
+- **6c:** `propose_action` → `ai_actions` → aprovação na tela ou no push (`claude.approve`) → execução com credencial de escrita separada. O dono escolhe primeiro quais ações permitir (ex.: reiniciar ou refazer o deploy no Render).
+- **6d:** `aero-mcp` como servidor MCP (stdio) para o Claude Code e o Claude Desktop; com a URL pública da Parte 7, também pelo conector MCP da API.
 
 ```
 Implemente a fase 5 do Aero conforme docs/claude-integration.md (leia o documento inteiro antes).
@@ -119,9 +125,11 @@ Implemente a fase 5 do Aero conforme docs/claude-integration.md (leia o document
 A chave da API é de cada conta (decisão de 30/11): a pessoa cadastra a própria chave do console.anthropic.com numa tela da conta, cifrada com @aero/crypto como as chaves de nuvem, testada antes de salvar e nunca devolvida. Sem chave, o Claude fica desligado para aquela conta. Num site compartilhado, cada diagnóstico usa a chave de quem pede. O diagnóstico automático é opcional por pessoa (desligado por padrão), mostra uma estimativa de custo por mês antes de ligar e tem teto mensal em dólares. Atualize CHANGELOG e docs. Pare e resuma.
 ```
 
-## Parte 7 — Lançamento pessoal
+## Parte 7 — Lançamento pessoal (preparada ✅ 06/12; subir seguindo `docs/deploy-oracle.md`)
 
 ```
 (01/12 já feito: limites de requisição no login e na API, cabeçalhos de segurança, pool do Supabase.) Prepare o Aero para uso pessoal em produção: deploy (proponha opções com custo), HTTPS, backups do Postgres com teste de restauração, rotação de MASTER_KEY, cabeçalhos de segurança, rate limit na API e no login, logs e monitoramento do próprio Aero.
 Comece me apresentando um plano com as opções de hospedagem e custos; não execute nada externo antes da minha aprovação.
 ```
+
+Decidido em 06/12: **Oracle Cloud Always Free em São Paulo** (VM A1, 2 OCPUs e 12 GB) com Docker Compose (web, API, worker, Redis, **Postgres + TimescaleDB**) + Caddy para HTTPS. O banco **sai do Supabase** para a VM: migrar os dados, backup diário com `pg_dump` para um bucket privado do Object Storage (até 5 GB para caber nos 20 GB grátis), teste de restauração. A integração Oracle já existe para monitorar a própria VM. Falta: **domínio próprio** (para o HTTPS e para o **Resend enviar e-mail a qualquer pessoa**: hoje, sem domínio verificado, só chega no e-mail do dono).

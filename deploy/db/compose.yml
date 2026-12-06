@@ -1,0 +1,48 @@
+# VM do banco (Oracle, Ampere A1 1 OCPU / 6 GB, sem acesso da internet: só a VM do app alcança a 5432).
+# Variáveis em deploy/db/.env (só na VM; modelo: env.example).
+name: aero-db
+
+services:
+  db:
+    image: timescale/timescaledb:latest-pg17
+    restart: unless-stopped
+    env_file: ${AERO_ENV_FILE:-.env}
+    environment:
+      POSTGRES_DB: aero
+      POSTGRES_USER: aero
+      # Ajuste automático de memória do TimescaleDB para o que o contêiner pode usar.
+      TS_TUNE_MEMORY: 4GB
+      TS_TUNE_NUM_CPUS: "1"
+      # Sem estatísticas de uso enviadas para a Timescale.
+      TIMESCALEDB_TELEMETRY: "off"
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/certs/server.crt
+      - -c
+      - ssl_key_file=/certs/server.key
+      - -c
+      - hba_file=/etc/aero/pg_hba.conf
+      - -c
+      - password_encryption=scram-sha-256
+    # Só no IP privado da VM: nunca na interface pública.
+    ports:
+      - "${DB_BIND_IP:?defina DB_BIND_IP no .env}:${DB_HOST_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./certs:/certs:ro
+      - ./pg_hba.conf:/etc/aero/pg_hba.conf:ro
+    shm_size: 256m
+    mem_limit: 5g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aero -d aero"]
+      interval: 10s
+      retries: 10
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+volumes:
+  pgdata:

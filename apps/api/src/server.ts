@@ -6,6 +6,7 @@ import { createAuth, enabledSocialProviders } from "./auth";
 import { createHash } from "node:crypto";
 import { clientIp, createLimiter, kindOf } from "./rate-limit";
 import { registerAiRoutes } from "./routes/ai";
+import { registerDiagnosisRoutes } from "./routes/diagnosis";
 import { registerAlertRoutes } from "./routes/alerts";
 import { registerBoardRoutes } from "./routes/board";
 import { registerCalendarRoutes } from "./routes/calendar";
@@ -13,6 +14,7 @@ import { registerGithubRoutes } from "./routes/github";
 import { registerMaintenanceRoutes } from "./routes/maintenance";
 import { registerOverviewRoutes } from "./routes/overview";
 import { registerReportRoutes } from "./routes/report";
+import { registerGeneralReportRoutes } from "./routes/report-all";
 import { registerCommentRoutes } from "./routes/comments";
 import { registerIncidentRoutes } from "./routes/incidents";
 import { registerIntegrationRoutes } from "./routes/integrations";
@@ -94,6 +96,7 @@ registerUptimeRoutes(app, db, auth);
 registerIntegrationRoutes(app, db, auth);
 registerAlertRoutes(app, db, auth);
 registerAiRoutes(app, db, auth);
+registerDiagnosisRoutes(app, db, auth);
 registerIncidentRoutes(app, db, auth);
 registerResourceRoutes(app, db, auth);
 registerCalendarRoutes(app, db, auth);
@@ -101,6 +104,7 @@ registerGithubRoutes(app, db, auth);
 registerOverviewRoutes(app, db, auth);
 registerMaintenanceRoutes(app, db, auth);
 registerReportRoutes(app, db, auth);
+registerGeneralReportRoutes(app, db, auth);
 
 // Example of a protected route: resolves the session from the cookie.
 app.get("/api/me", async (request, reply) => {

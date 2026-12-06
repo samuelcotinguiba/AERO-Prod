@@ -1,5 +1,17 @@
 # Integração com o Claude — especificação (Fase 5)
 
+> **Situação em 06/12:** a **6a (diagnóstico sob demanda)** e a **6b (automático + cache de documentação)** estão prontas. Diferenças em relação a esta especificação:
+> - as ferramentas rodam dentro do worker (sem conector MCP, porque não há URL pública);
+> - a resposta vem pela ferramenta `submit_diagnosis` (estrita), e não por `output_config.format` (incompatível com citações);
+> - só a busca na web está ligada; o fetch, não;
+> - `doc_snippets` guarda o trecho que o Claude **citou** (`cited_text`, até ~150 caracteres), porque o conteúdo bruto da busca vem cifrado;
+> - o cache de documentação é **comum a todas as contas** (é documentação pública); a pergunta que achou cada trecho serve só para comparar e nunca é devolvida;
+> - `get_costs` tem só o mês corrente (Cost Explorer da AWS), ainda sem comparação com o mês anterior;
+> - `provider_facts` começa com 9 fatos conferidos nas páginas oficiais em 06/12 (Render, Supabase, Cloudflare R2, AWS Cost Explorer, MongoDB Atlas);
+> - `propose_action` fica para a 6c.
+>
+> O código está em `packages/mcp`, `packages/ai/src/diagnosis.ts`, `packages/ai/src/auto.ts` e `apps/worker/src/ai.ts`.
+
 Três requisitos guiam tudo:
 
 1. **Não gastar tokens à toa.** Todo acesso aos dados passa por um MCP próprio que já entrega tudo resumido.
@@ -90,7 +102,7 @@ O Claude **nunca** recebe métricas cruas, logs inteiros ou JSON de API de prove
    - instruções no meio da conversa como mensagens `system` anexadas, sem editar o system do topo;
    - acompanhar `usage.cache_read_input_tokens`.
 3. **Cache de documentação** (`doc_snippets`) antes da busca na web.
-4. **Diagnóstico automático só para incidentes `critical`.** Um por fingerprint, reaproveitado enquanto o incidente estiver aberto.
+4. **Diagnóstico automático só para incidentes `critical`** que continuam abertos depois de 1 min (um blip não gasta nada). Um por incidente; se o mesmo fingerprint no mesmo site teve diagnóstico nas últimas 6 h, a resposta é reaproveitada sem custo. Paga uma pessoa só: o dono da conta primeiro, e só se o diagnóstico típico ainda cabe no teto dela.
 5. **Esforço por rota** (`output_config.effort`):
    - `low` para o chat de perguntas rápidas;
    - `medium` para diagnóstico de incidente;

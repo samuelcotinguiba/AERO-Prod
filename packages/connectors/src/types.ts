@@ -1,4 +1,4 @@
-export type ProviderId = "aws" | "azure" | "cloudflare" | "supabase" | "mongodb-atlas" | "render" | "http";
+export type ProviderId = "aws" | "azure" | "cloudflare" | "supabase" | "mongodb-atlas" | "render" | "oracle" | "http";
 
 /**
  * "sleeping" = intentionally idle, not broken: free tiers that spin down on inactivity

@@ -5,13 +5,26 @@ dist
 .check/
 .turbo
 .env
-.env.local
+.env.*
+!.env.example
 *.log
 .DS_Store
 
-# Certificados e credenciais (nunca versionar)
+# Certificados e credenciais (nunca versionar), também fora dessa pasta
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
 secrets/
 .claude/settings.local.json
 
 # backups do banco (npm run db:backup)
 backups/
+
+# relatórios de teste e cobertura
+coverage/
+
+# Deploy: certificados do banco gerados na VM
+deploy/db/certs/

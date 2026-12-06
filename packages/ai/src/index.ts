@@ -71,6 +71,8 @@ export const ALLOWED_DOMAINS = [
   "status.mongodb.com",
   "render.com",
   "status.render.com",
+  "docs.oracle.com",
+  "ocistatus.oraclecloud.com",
 ] as const;
 
 export interface Usage {

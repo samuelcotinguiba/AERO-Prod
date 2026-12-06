@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { POLL_CHOICES, cloudCost, cloudProviderCards, pollLabel, type CloudCard, type CloudOverview } from "./integrations";
+import { POLL_CHOICES, cloudCost, cloudProviderCards, fmtUsd, pollEstimate, pollLabel, pollPhrase, type CloudCard, type CloudOverview } from "./integrations";
 
 const card = (over: Partial<CloudCard>): CloudCard => ({
   siteId: "loja",
@@ -56,5 +56,43 @@ describe("poll choices on screen", () => {
     const { POLL_INTERVALS } = await import("@aero/connectors/cloud");
     expect(POLL_CHOICES.map((c) => c.value)).toEqual([...POLL_INTERVALS]);
     expect(pollLabel(600)).toBe("10 min");
+  });
+});
+
+describe("what each poll interval costs", () => {
+  it("AWS: CloudWatch per 5-min window at most + Cost Explorer every 12 h at most", () => {
+    const u = { cloudwatchMetrics: 30, costExplorerRequests: 1 };
+    const five = pollEstimate("aws", 300, u);
+    // 8,640 windows × 30 metrics × US$ 0.00001 = US$ 2.592; 60 cost reads × US$ 0.01 = US$ 0.60
+    expect(five.usd).toBeCloseTo(3.192, 3);
+    expect(five.short).toBe("≈ US$ 3,19/mês");
+    // 1 min is no dearer than 5 min for metrics: the windows are still 5 min
+    expect(pollEstimate("aws", 60, u).usd).toBeCloseTo(five.usd, 6);
+    const day = pollEstimate("aws", 86400, u);
+    expect(day.usd).toBeCloseTo(30 * 30 * 0.00001 + 30 * 0.01, 6);
+    const manual = pollEstimate("aws", 0, u);
+    expect(manual.short).toBe("≈ US$ 0,01 por coleta");
+    expect(manual.lines.join(" ")).toMatch(/por coleta/);
+  });
+  it("AWS before the first sync: says when the number comes", () => {
+    expect(pollEstimate("aws", 300, null).short).toBe("custo após a 1ª coleta");
+  });
+  it("Oracle: Object Storage once an hour at most, against the 50,000 free", () => {
+    expect(pollEstimate("oracle", 300, { objectStorageRequests: 7 }).lines.join(" ")).toMatch(/≈ 5 mil de 50 mil requisições grátis/);
+    expect(pollEstimate("oracle", 300, { objectStorageRequests: 7 }).short).toBe("grátis");
+    expect(pollEstimate("oracle", 86400, { objectStorageRequests: 7 }).lines.join(" ")).toMatch(/≈ 210 de 50 mil/);
+    expect(pollEstimate("oracle", 300, { objectStorageRequests: 80 }).lines.join(" ")).toMatch(/passa da cota grátis/);
+  });
+  it("Cloudflare: R2 bucket list every sync, free under 1 million; others free", () => {
+    const one = pollEstimate("cloudflare", 60, { r2ListRequests: 1 });
+    expect(one.short).toBe("grátis");
+    expect(one.lines.join(" ")).toMatch(/43,2 mil listagens/);
+    expect(pollEstimate("cloudflare", 60, { r2ListRequests: 30 }).usd).toBeCloseTo(((1_296_000 - 1_000_000) / 1e6) * 4.5, 6);
+    expect(pollEstimate("render", 60, null).short).toBe("grátis");
+  });
+  it("small amounts stay readable", () => {
+    expect(fmtUsd(0.0003)).toBe("US$ 0,0003");
+    expect(pollPhrase(0)).toBe("coleta manual");
+    expect(pollPhrase(10800)).toBe("a cada 3 h");
   });
 });

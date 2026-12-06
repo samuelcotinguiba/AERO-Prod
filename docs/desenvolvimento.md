@@ -132,7 +132,7 @@ NEXT_PUBLIC_DEMO=1 AUTH_OPTIONAL=1 npx next dev -p 3001
 
 ## E-mails em desenvolvimento
 
-Sem provedor configurado, todo e-mail (confirmação, nova senha, convite, resumo) é **impresso no terminal da API/worker** (`packages/notify/src/mailer.ts`). Trocar por Resend/Postmark é uma mudança nesse arquivo.
+Sem provedor configurado, todo e-mail (confirmação, nova senha, convite, resumo) é **impresso no terminal da API/worker** (`packages/notify/src/mailer.ts`). Com `SMTP_HOST`/`SMTP_USER`/`SMTP_PASS` vai por SMTP (ex.: Gmail com senha de app, que entrega a qualquer pessoa sem domínio próprio); senão, com `RESEND_API_KEY`, pelo Resend (sem domínio verificado, só para o dono da conta). Produção: [deploy-oracle.md](deploy-oracle.md).
 
 ## Testes e checagens
 

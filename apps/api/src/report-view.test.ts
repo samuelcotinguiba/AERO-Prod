@@ -65,3 +65,54 @@ describe("maintenanceHours / minutesPt", () => {
     expect(minutesPt(3120)).toBe("2 d 4 h");
   });
 });
+
+describe("general report helpers", async () => {
+  const { compare, costForMonth, rankSites, sumBy, unstableResources } = await import("./report-view");
+  it("compare gives the change in % only when the previous month has data", () => {
+    expect(compare(120, 100)).toEqual({ cur: 120, prev: 100, change: 20 });
+    expect(compare(5, 0).change).toBeNull();
+    expect(compare(5, null).change).toBeNull();
+    expect(compare(99.5, 99.9).change).toBe(-0.4);
+  });
+  it("sumBy adds per key", () => {
+    expect([...sumBy([{ p: "a", v: 1 }, { p: "b", v: 2 }, { p: "a", v: 3 }], (r) => r.p, (r) => r.v)]).toEqual([["a", 4], ["b", 2]]);
+  });
+  it("rankSites: lowest availability first, unmeasured last, then incidents, then name", () => {
+    const out = rankSites([
+      { id: "1", name: "Blog", uptimePct: 99.9, incidents: 1 },
+      { id: "2", name: "Loja", uptimePct: 98.1, incidents: 4 },
+      { id: "3", name: "SaaS", uptimePct: null, incidents: 9 },
+      { id: "4", name: "Agenda", uptimePct: 99.9, incidents: 3 },
+      { id: "5", name: "Ateliê", uptimePct: undefined, incidents: null },
+    ]);
+    expect(out.map((r) => r.name)).toEqual(["Loja", "Agenda", "Blog", "SaaS", "Ateliê"]);
+  });
+  it("unstableResources counts downs, slowdowns and sleeps; ignores recoveries and unknown resources", () => {
+    const names = new Map([
+      ["r1", { name: "API", provider: "http" }],
+      ["r2", { name: "Render web", provider: "render" }],
+    ]);
+    const out = unstableResources(
+      [
+        { resourceId: "r1", to: "down" },
+        { resourceId: "r1", to: "healthy" },
+        { resourceId: "r1", to: "down" },
+        { resourceId: "r2", to: "sleeping" },
+        { resourceId: "r2", to: "degraded" },
+        { resourceId: "rX", to: "down" },
+      ],
+      names,
+    );
+    expect(out).toEqual([
+      { id: "r1", name: "API", provider: "http", down: 2, degraded: 0, sleeping: 0 },
+      { id: "r2", name: "Render web", provider: "render", down: 0, degraded: 1, sleeping: 1 },
+    ]);
+  });
+  it("costForMonth: live summary for its month, kept total (approximate) for past ones", () => {
+    const cost = { currency: "USD", monthToDate: 3.2, forecast: 14, byService: [{ name: "EC2", amount: 3 }], period: { start: "2026-12-01" } };
+    const hist = [{ month: "2026-11", total: 12.4, currency: "USD" }];
+    expect(costForMonth("2026-12", cost, hist)).toMatchObject({ total: 3.2, forecast: 14, approx: false });
+    expect(costForMonth("2026-11", cost, hist)).toMatchObject({ total: 12.4, forecast: null, approx: true });
+    expect(costForMonth("2026-10", cost, hist)).toBeNull();
+  });
+});

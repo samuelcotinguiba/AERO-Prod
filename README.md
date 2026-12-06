@@ -1,6 +1,6 @@
 # Aero — monitor de infraestrutura multi-cloud
 
-Painel único para AWS, Azure, Cloudflare, Supabase, MongoDB Atlas, Render e uptime HTTP, com alertas push no celular (PWA) e diagnóstico pelo Claude (ações só com aprovação).
+Painel único para AWS, Azure, Cloudflare, Supabase, MongoDB Atlas, Render, Oracle Cloud e uptime HTTP, com alertas push no celular (PWA) e diagnóstico pelo Claude (ações só com aprovação).
 
 ## Estrutura
 
@@ -15,6 +15,8 @@ packages/
   notify/       quem recebe push/resumo + envio de e-mail
   connectors/   interface comum dos provedores + uptime HTTP
   crypto/       criptografia envelope das credenciais
+  ai/           Claude: modelos, preços, teto e o loop de diagnóstico
+  mcp/          aero-mcp: ferramentas só de leitura para o Claude
 docs/           documentação (comece por docs/README.md)
 ```
 

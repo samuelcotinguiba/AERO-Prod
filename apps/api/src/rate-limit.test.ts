@@ -39,6 +39,10 @@ describe("kindOf / clientIp", () => {
     expect(clientIp("127.0.0.1", "200.1.2.3, 10.0.0.1")).toBe("200.1.2.3");
     expect(clientIp("::1", ["200.1.2.3"])).toBe("200.1.2.3");
     expect(clientIp("8.8.8.8", "1.1.1.1")).toBe("8.8.8.8");
+    // production: the web container on the Docker network forwards; Caddy set the first address
+    expect(clientIp("172.18.0.5", "200.1.2.3, 172.18.0.2")).toBe("200.1.2.3");
+    expect(clientIp("::ffff:10.0.0.7", "200.1.2.3")).toBe("200.1.2.3");
+    expect(clientIp("172.32.0.1", "1.1.1.1")).toBe("172.32.0.1"); // not private: never trust its header
     expect(clientIp("127.0.0.1", undefined)).toBe("127.0.0.1");
   });
 });
