@@ -91,7 +91,7 @@ Em **Zone Resources**, escolha `Include → All zones` ou só as zonas dos seus 
 
 **Não acorda o serviço:** o Aero nunca chama o endereço `*.onrender.com`. Por isso serve melhor que o Uptime HTTP para serviços free, que dormem depois de 15 min sem acesso: uma checagem a cada poucos minutos os manteria acordados e gastaria as 750 horas grátis do mês.
 
-**Credencial:** uma **API key** (`rnd_…`), em Account Settings → API Keys. O Render não tem chave só de leitura: a chave dá acesso total à conta. O Aero guarda cifrada, só faz leituras e nunca faz deploy, reinicia ou muda nada.
+**Credencial:** uma **API key** (`rnd_…`), em Account Settings → API Keys. Ao criar, escolha a permissão **"Read only"** (conferido em render.com/docs/api em 08/12; antes este texto dizia que não existia). Uma key "All" também funciona, mas pode mudar tudo. O Aero guarda cifrada e, com esta chave, só faz leituras. Reiniciar e refazer deploy usam a chave de ações, separada (veja [Ações do Claude](#ações-do-claude-chaves-de-escrita)).
 
 **Estados:**
 
@@ -245,6 +245,28 @@ Não monitore pelo Uptime HTTP um endereço de plano free que dorme: cada checag
     Exemplo AWS com 30 métricas: a cada 5 min ≈ US$ 3,19/mês (CloudWatch US$ 2,59 + Cost Explorer US$ 0,60); a cada 24 h ≈ US$ 0,31/mês. Coletar a cada 1 min custa o mesmo que 5 min, porque as métricas chegam em janelas de 5 min.
   - **AWS:** cada chamada ao `GetMetricData` leva só as métricas cujos pontos cabem numa página (100.800 pontos), para nenhuma métrica ser pedida, e cobrada, duas vezes.
 - **Recurso apagado no provedor:** aparece apagado, como "não encontrado no provedor", sem alertar e fora das contagens da Visão geral. Se alguma listagem falhou na coleta (sem permissão, erro do provedor), nada é marcado como apagado naquela vez. O botão **Remover** apaga o recurso e o histórico dele; a API recusa remover o que o provedor ainda lista.
+
+## Ações do Claude (chaves de escrita)
+
+Desde 08/12 (Parte 6c), o Claude pode **sugerir** uma ação num incidente; ela só roda depois que alguém com a permissão **"Aprovar ações"** no site toca em Aprovar e confirma. Para cada conta conectada: **Integrações → (conta) → Ações do Claude**. Ali você liga as ações que o Claude pode sugerir e cola uma **chave de ações**, separada da chave de leitura. O Aero confere a chave **sem mudar nada** no provedor e guarda cifrada (contexto próprio: a chave de leitura não abre como chave de ações, nem o contrário). "Apagar" tira a chave; a partir daí nada pode ser aprovado para essa conta.
+
+| Provedor | Ações | Chave de ações (mínima) | Como o Aero confere |
+|---|---|---|---|
+| Render | Reiniciar o serviço; Refazer o deploy (último commit, sem limpar o cache) | API key com permissão de escrita, criada só para o Aero | lista os owners (`GET /owners`) |
+| Oracle | Reiniciar a VM (SOFTRESET); Ligar a VM parada (START) | usuário separado num grupo `AeroAcoes` com `Allow group AeroAcoes to use instances in tenancy` (dá `INSTANCE_POWER_ACTIONS`) e chave de API própria | lê a tenancy |
+| AWS | Reiniciar a instância EC2 | usuário IAM separado (ex.: `aero-acoes`) com política só com `ec2:RebootInstances` | `sts:GetCallerIdentity` + `RebootInstances` com **DryRun** numa EC2 já conhecida (responde "permitido" sem reiniciar) |
+| Cloudflare | Limpar todo o cache da zona | API Token com a permissão de zona **Cache Purge**, só nas zonas desejadas | `GET /user/tokens/verify` (token ativo) |
+
+Política da AWS para o usuário de ações:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{ "Effect": "Allow", "Action": "ec2:RebootInstances", "Resource": "*" }]
+}
+```
+
+Limites conferidos em 08/12: a Cloudflare grátis aceita **5 limpezas totais de cache por minuto**; o Render não reinicia cron jobs; a Oracle pode não ter capacidade A1 livre para ligar uma VM ("Out of host capacity"). Em todos esses casos a ação fica como **falhou**, com o motivo, e nada mais é tentado sozinho.
 
 ## Segurança das chaves
 

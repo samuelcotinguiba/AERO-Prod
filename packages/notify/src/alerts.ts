@@ -198,6 +198,18 @@ export function pushFor(kind: "opened" | "resolved", inc: { id: string; title: s
   };
 }
 
+/** "Claude sugere": opens the incident page, where Aprovar / Recusar are (approving never happens from the push itself). */
+export function pushForProposal(inc: { id: string; severity: Severity }, siteName: string, proposals: readonly { label: string; resourceName: string }[]): PushPayload {
+  const first = proposals[0]!;
+  return {
+    title: `Claude sugere · ${siteName}`,
+    body: `${first.label}: ${first.resourceName}${proposals.length > 1 ? ` (+${proposals.length - 1})` : ""}. Toque para ver e aprovar.`,
+    url: `/incidentes/${inc.id}`,
+    tag: `action-${inc.id}`,
+    severity: inc.severity,
+  };
+}
+
 /** What a person may change on a rule (everything else stays as the default defines it). */
 export interface RulePatch {
   enabled?: boolean;

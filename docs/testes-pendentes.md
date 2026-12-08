@@ -4,6 +4,21 @@ O que já foi feito e testado com dados de teste ou serviço de mentira, mas ain
 
 > **Atenção:** este código ainda **não foi enviado ao Git** (situação em 01/12). Antes de testar em outro computador ou fazer deploy, faça o commit.
 
+## Claude: ações com aprovação (08/12)
+
+Antes: `npm run db:migrate` (migração 0020) e reiniciar o `npm run dev`. Precisa da sua chave do Claude em **Conta → Claude**.
+
+- [ ] **Render:** criar uma API key nova só para ações → Integrações → Render → **Ações do Claude** → colar → "Conferir e salvar" mostra "Render · (seu nome)".
+- [ ] Derrubar o serviço (ou esperar um incidente real) e pedir o diagnóstico: aparece **"O Claude sugere: Reiniciar o serviço"** com Aprovar / Recusar.
+- [ ] O celular recebe o push **"Claude sugere · (site)"**; tocar abre o incidente (não aprova nada sozinho).
+- [ ] Aprovar → confirmar: em até 5 s vira "executando" e depois "feita"; o serviço reinicia no painel do Render.
+- [ ] Recusar outra sugestão: fica "recusada" e nada acontece no Render.
+- [ ] Uma pessoa convidada sem "Aprovar ações" vê a sugestão mas não os botões.
+- [ ] **Oracle** (depois da Parte 7, com a VM do Aero): grupo `AeroAcoes` + política `use instances` + usuário e chave próprios → salvar → "Oracle · (tenancy)".
+- [ ] **AWS** (quando houver uma EC2): usuário `aero-acoes` com a política só de `ec2:RebootInstances` → salvar mostra "reinício permitido (teste sem reiniciar)".
+- [ ] **Cloudflare** (quando houver domínio): token com **Cache Purge** → salvar mostra "token ativo". O endereço `GET /user/tokens/verify` não foi confirmado na documentação em 08/12: se der erro com um token certo, avise.
+- [ ] `npm run keys:audit` lista as chaves de ações como ✓.
+
 ## Aero no ar na Oracle (06/12) — seguir `docs/deploy-oracle.md`
 
 - [ ] DuckDNS criado e o Gmail com senha de app.

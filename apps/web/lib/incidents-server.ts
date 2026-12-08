@@ -102,6 +102,26 @@ export interface IncidentDiagnosis {
   finishedAt: string | null;
 }
 
+/** An action Claude proposed (apps/api/src/routes/actions.ts actionOut). */
+export interface IncidentAction {
+  id: string;
+  actionId: string;
+  label: string;
+  effect: string;
+  provider: string | null;
+  resource: string;
+  rationale: string;
+  status: "proposed" | "approved" | "rejected" | "running" | "succeeded" | "failed" | "expired";
+  statusLabel: string;
+  message: string | null;
+  error: string | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  createdAt: string;
+  expiresAt: string | null;
+  open: boolean;
+}
+
 export interface IncidentDetail {
   id: string;
   shortId: string;
@@ -136,7 +156,8 @@ export interface IncidentDetail {
   repeats: { id: string; openedAt: string; duration: string | null }[];
   card: { id: string; key: string; title: string; column: string; done: boolean } | null;
   diagnosis: IncidentDiagnosis | null;
-  can: { manage: boolean; comment: boolean; ask: boolean; history: boolean };
+  actions: IncidentAction[];
+  can: { manage: boolean; comment: boolean; ask: boolean; approve: boolean; history: boolean };
   meId: string;
 }
 

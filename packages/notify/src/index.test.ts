@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDigest, pushRecipients, shouldPush, type Person, type SiteStats } from "./index";
+import { approvalRecipients, buildDigest, pushRecipients, shouldPush, type Person, type SiteStats } from "./index";
 
 const ORG = "org-samuel";
 const loja = { siteId: "loja", organizationId: ORG };
@@ -35,6 +35,20 @@ describe("push routing", () => {
 
   it("a resource in two sites notifies a person once", () => {
     expect(pushRecipients([samuel], { severity: "critical", sites: [loja, blog] })).toEqual(["samuel"]);
+  });
+});
+
+describe("Claude sugere (approval push)", () => {
+  it("goes only to who may approve on that site, with push on", () => {
+    const approver: Person = { userId: "bia", ownsOrgOf: new Set(), memberships: { loja: { role: "operator", grants: ["claude.approve"] } }, prefs: {} };
+    const silent: Person = { ...approver, userId: "cal", prefs: { loja: { push: false, minSeverity: "info", emailDigest: "off" } } };
+    // joao is an operator without claude.approve; ana is on another site.
+    expect(approvalRecipients([samuel, joao, ana, approver, silent], loja)).toEqual(["samuel", "bia"]);
+  });
+
+  it("a high minimum severity does not hide the question", () => {
+    const strict: Person = { userId: "dan", ownsOrgOf: new Set([ORG]), memberships: {}, prefs: { loja: { push: true, minSeverity: "critical", emailDigest: "off" } } };
+    expect(approvalRecipients([strict], loja)).toEqual(["dan"]);
   });
 });
 

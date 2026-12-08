@@ -45,6 +45,8 @@ export interface CloudIntegration {
   connectedHere: boolean;
   cost: CostSummary | null;
   resources: CloudResource[];
+  /** Parte 6c (managers only, providers with actions): write key saved? which actions are on? */
+  actions?: { configured: boolean; account: string | null; allowed: string[] } | null;
 }
 
 export interface SiteIntegrationsView {

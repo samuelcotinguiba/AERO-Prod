@@ -12,6 +12,7 @@ import { budgetState } from "@aero/ai";
 import { schema, type Db } from "@aero/db";
 import type { Auth } from "../auth";
 import { sessionHelpers } from "../session";
+import { incidentActions } from "./actions";
 import { accessFor } from "./me";
 
 const { aiDiagnoses, aiSettings, aiUsage, incidents, user } = schema;
@@ -75,8 +76,9 @@ export function registerDiagnosisRoutes(app: FastifyInstance, db: Db, auth: Auth
     if (!u) return;
     const found = await load(u.id, request.params.id);
     if (!found) return reply.status(404).send({ error: "NOT_FOUND" });
-    const row = await latestDiagnosis(db, found.inc.id);
-    return { diagnosis: row ? diagnosisOut(row.d, u.id, row.name) : null };
+    // Actions come along: the page polls this while a diagnosis or an approved action is in progress.
+    const [row, actions] = await Promise.all([latestDiagnosis(db, found.inc.id), incidentActions(db, found.inc.id)]);
+    return { diagnosis: row ? diagnosisOut(row.d, u.id, row.name) : null, actions };
   });
 
   app.post<{ Params: { id: string } }>("/api/me/incidents/:id/diagnose", async (request, reply) => {

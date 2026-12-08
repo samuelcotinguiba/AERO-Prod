@@ -28,3 +28,4 @@ coverage/
 
 # Deploy: certificados do banco gerados na VM
 deploy/db/certs/
+.logs/

@@ -9,7 +9,8 @@
  * Parte 6b: `enqueueAutoDiagnoses` queues critical incidents for the people who turned "automático" on
  * (or reuses a recent answer to the same problem), and the excerpts Claude cited go to the docs cache.
  *
- * Nothing here can change infrastructure: the tools are read-only and actions are Parte 6c.
+ * Nothing here can change infrastructure: the tools are read-only, and propose_action (Parte 6c) only
+ * records a proposal that a person must approve (apps/worker/src/actions.ts runs approved ones).
  */
 import { createHash } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
@@ -19,7 +20,9 @@ import { AUTO_GRACE_MS, AUTO_LOOKBACK_MS, AUTO_REUSE_MS, pickPayer, type AutoCan
 import { diagnose, explainApiError, summaryLine, type CitedSnippet, type DiagnoseInput } from "@aero/ai/diagnosis";
 import { decryptSecret, loadMasterKeys, secretContext, type Envelope } from "@aero/crypto";
 import { schema, type Db } from "@aero/db";
-import { TOOL_DEFINITIONS, drizzleStore, providerOfUrl, runTool, type Scope } from "@aero/mcp";
+import { PROPOSE_ACTION_TOOL, TOOL_DEFINITIONS, actionsBrief, checkProposal, drizzleStore, providerOfUrl, runTool, type Proposal, type Scope } from "@aero/mcp";
+import type { PushSender } from "@aero/notify/push";
+import { actionOptions, saveProposals } from "./actions";
 import { effectivePermissions, type Permission, type Role } from "@aero/permissions";
 
 const { aiDiagnoses, aiSettings, aiUsage, incidents, sites, siteMembers, member, activityLog, docSnippets } = schema;
@@ -81,14 +84,14 @@ export type ClientFactory = (apiKey: string) => DiagnoseInput["client"];
 const defaultClient: ClientFactory = (apiKey) => new Anthropic({ apiKey, maxRetries: 2, timeout: 120_000 });
 
 /** Runs one claimed diagnosis to the end; never throws (the row always ends done or failed). */
-export async function runDiagnosis(db: Db, row: Row, makeClient: ClientFactory = defaultClient) {
+export async function runDiagnosis(db: Db, row: Row, makeClient: ClientFactory = defaultClient, send?: PushSender) {
   const finish = (set: Partial<Row>) => db.update(aiDiagnoses).set({ ...set, finishedAt: new Date() }).where(eq(aiDiagnoses.id, row.id));
   const failWith = async (error: string) => (await finish({ status: "failed", error }), { id: row.id, status: "failed", error });
   try {
     if (!row.requestedBy) return failWith("Quem pediu este diagnóstico não existe mais.");
     const now = new Date();
     const [[inc], [settings], [month], scope] = await Promise.all([
-      db.select({ id: incidents.id, siteId: incidents.siteId, title: incidents.title, status: incidents.status }).from(incidents).where(eq(incidents.id, row.incidentId)),
+      db.select({ id: incidents.id, siteId: incidents.siteId, title: incidents.title, status: incidents.status, severity: incidents.severity }).from(incidents).where(eq(incidents.id, row.incidentId)),
       db.select().from(aiSettings).where(eq(aiSettings.userId, row.requestedBy)),
       db
         .select({ spent: sql<number>`coalesce(sum(${aiUsage.costUsd}), 0)::float` })
@@ -109,6 +112,9 @@ export async function runDiagnosis(db: Db, row: Row, makeClient: ClientFactory =
 
     const apiKey = decryptSecret<string>(keys(), settings.apiKey as Envelope, secretContext.aiKey(row.requestedBy));
     const store = drizzleStore(db);
+    // Parte 6c: what Claude may propose here (empty = the tool isn't even offered).
+    const options = await actionOptions(db, inc.siteId);
+    const proposals: Proposal[] = [];
     let result: Awaited<ReturnType<typeof diagnose>>;
     try {
       result = await diagnose({
@@ -118,8 +124,14 @@ export async function runDiagnosis(db: Db, row: Row, makeClient: ClientFactory =
         webSearch: settings.webSearch,
         maxSearches: settings.maxSearches,
         incidentId: inc.id,
-        tools: TOOL_DEFINITIONS,
-        runTool: (name, input) => runTool(store, scope, { name, input }),
+        context: actionsBrief(options),
+        tools: options.length ? [...TOOL_DEFINITIONS, PROPOSE_ACTION_TOOL] : TOOL_DEFINITIONS,
+        runTool: async (name, input) => {
+          if (name !== PROPOSE_ACTION_TOOL.name) return runTool(store, scope, { name, input });
+          const c = checkProposal(options, input, proposals);
+          if (c.ok) proposals.push(c.proposal);
+          return { content: c.content, isError: !c.ok };
+        },
         budgetLeftUsd: budget - spent,
       });
     } catch (e) {
@@ -153,6 +165,12 @@ export async function runDiagnosis(db: Db, row: Row, makeClient: ClientFactory =
       }),
       result.diagnosis ? db.update(incidents).set({ aiSummary: summaryLine(result.diagnosis) }).where(eq(incidents.id, inc.id)) : null,
       saveSnippets(db, result.snippets, now).catch((e) => console.error(`[ai] cache de documentação falhou: ${(e as Error).message}`)),
+      // Proposals count only when the diagnosis itself finished: a half-done reasoning proposes nothing.
+      result.status === "done" && proposals.length
+        ? saveProposals(db, { organizationId: row.organizationId, incident: { id: inc.id, siteId: inc.siteId, severity: inc.severity }, diagnosisId: row.id, proposedBy: row.requestedBy, proposals, options, now, send }).catch((e) =>
+            console.error(`[ai] propostas de ação não foram salvas: ${(e as Error).message}`),
+          )
+        : null,
       db.insert(activityLog).values({
         organizationId: row.organizationId,
         siteId: inc.siteId,
@@ -324,12 +342,12 @@ export async function enqueueAutoDiagnoses(db: Db, now = new Date()) {
 }
 
 /** Tick: claim and run up to `max` diagnoses (sequentially: each one is a few calls to Claude). */
-export async function runQueuedDiagnoses(db: Db, max = 2) {
+export async function runQueuedDiagnoses(db: Db, max = 2, send?: PushSender) {
   const done = [];
   for (let i = 0; i < max; i++) {
     const row = await claimNext(db);
     if (!row) break;
-    done.push(await runDiagnosis(db, row));
+    done.push(await runDiagnosis(db, row, defaultClient, send));
   }
   return done;
 }

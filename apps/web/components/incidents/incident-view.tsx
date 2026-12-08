@@ -206,7 +206,7 @@ export function IncidentView({ d }: { d: IncidentDetail }) {
         </section>
 
         {/* Claude (Parte 6a) */}
-        <DiagnosisPanel incidentId={d.id} initial={d.diagnosis} canAsk={d.can.ask} />
+        <DiagnosisPanel incidentId={d.id} initial={d.diagnosis} canAsk={d.can.ask} initialActions={d.actions ?? []} canApprove={d.can.approve} />
       </div>
 
       {/* Comments + history */}

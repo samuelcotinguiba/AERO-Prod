@@ -1,6 +1,6 @@
 # Integração com o Claude — especificação (Fase 5)
 
-> **Situação em 06/12:** a **6a (diagnóstico sob demanda)** e a **6b (automático + cache de documentação)** estão prontas. Diferenças em relação a esta especificação:
+> **Situação em 08/12:** a **6a (diagnóstico sob demanda)**, a **6b (automático + cache de documentação)** e a **6c (ações com aprovação, seção 6)** estão prontas. Diferenças em relação a esta especificação:
 > - as ferramentas rodam dentro do worker (sem conector MCP, porque não há URL pública);
 > - a resposta vem pela ferramenta `submit_diagnosis` (estrita), e não por `output_config.format` (incompatível com citações);
 > - só a busca na web está ligada; o fetch, não;
@@ -8,9 +8,10 @@
 > - o cache de documentação é **comum a todas as contas** (é documentação pública); a pergunta que achou cada trecho serve só para comparar e nunca é devolvida;
 > - `get_costs` tem só o mês corrente (Cost Explorer da AWS), ainda sem comparação com o mês anterior;
 > - `provider_facts` começa com 9 fatos conferidos nas páginas oficiais em 06/12 (Render, Supabase, Cloudflare R2, AWS Cost Explorer, MongoDB Atlas);
-> - `propose_action` fica para a 6c.
+> - `propose_action` (6c) só é oferecida quando o site tem alguma ação disponível; a lista vai na 1ª mensagem, para o prefixo do cache não mudar;
+> - a aprovação acontece **só na tela** do incidente; o push "Claude sugere" abre a página (aprovar direto do push seria fácil demais de tocar sem querer).
 >
-> O código está em `packages/mcp`, `packages/ai/src/diagnosis.ts`, `packages/ai/src/auto.ts` e `apps/worker/src/ai.ts`.
+> O código está em `packages/mcp`, `packages/ai/src/diagnosis.ts`, `packages/ai/src/auto.ts`, `apps/worker/src/ai.ts`, e as ações em `packages/connectors/src/actions`, `apps/worker/src/actions.ts` e `apps/api/src/routes/actions.ts`.
 
 Três requisitos guiam tudo:
 
@@ -120,20 +121,45 @@ O Claude **nunca** recebe métricas cruas, logs inteiros ou JSON de API de prove
 - **`fallbacks: "default"`** (beta `server-side-fallback-2026-07-01`): se o modelo recusar uma requisição, outro modelo assume automaticamente na mesma chamada. Sempre conferir `stop_reason` antes de ler a resposta.
 - **Trocar para `claude-sonnet-5-5`** ($2 / $10) é uma decisão sua de custo. Vale medir com incidentes reais antes.
 
-## 6. Fluxo de uma ação
+## 6. Fluxo de uma ação (6c, pronta em 08/12)
 
 ```
-incidente crítico → worker chama Claude (aero-mcp + busca oficial)
-  → resposta estruturada salva em incidents.ai_summary
-  → se houver proposed_action: registro em ai_actions (proposed) + push "Claude sugere: …"
-  → você aprova na UI/push → worker executa com credencial de escrita separada
-  → resultado + autoria gravados em ai_actions (auditoria)
+incidente → diagnóstico (manual ou automático)
+  → o worker lista as ações possíveis no site (actionOptions): recurso do site + ação ligada na integração
+    + chave de escrita salva + estado certo (ex.: "ligar" só VM parada)
+  → se houver alguma, o Claude recebe propose_action e a lista; pode propor até 2, só se tratarem a causa
+  → diagnóstico terminou bem → ai_actions (proposed, 2 h para responder) + histórico + push "Claude sugere"
+  → alguém com claude.approve no site toca Aprovar → confirma vendo o efeito → API: proposed → approved
+  → worker (a cada 5 s): pega approved (SKIP LOCKED), confere tudo de novo, abre a chave de ESCRITA,
+    executa, grava succeeded/failed + histórico e pede uma coleta nova da integração
 ```
+
+**Ações do catálogo** (`packages/connectors/src/actions/catalog.ts`), escolhidas pelo dono em 08/12:
+
+| Ação | Provedor | Em que recurso | Chamada |
+|---|---|---|---|
+| Reiniciar o serviço | Render | web service, private service, worker | `POST /v1/services/{id}/restart` |
+| Refazer o deploy | Render | os mesmos + static site | `POST /v1/services/{id}/deploys` `{clearCache: "do_not_clear"}` |
+| Reiniciar a VM | Oracle | instância ligada | `InstanceAction SOFTRESET` (retry token = id da ação) |
+| Ligar a VM | Oracle | instância parada | `InstanceAction START` |
+| Reiniciar a instância EC2 | AWS | instância EC2 | `RebootInstances` na região da instância |
+| Limpar o cache da zona | Cloudflare | zona | `POST /zones/{id}/purge_cache` `{purge_everything: true}` |
+
+Endpoints conferidos nas páginas oficiais em 08/12 (links no topo de `execute.ts`). Nada que apague, escale ou mude configuração.
+
+**Travas:**
+- a credencial de escrita é **separada** (`integrations.action_credentials`), cifrada num contexto próprio: a chave de leitura não abre como de escrita, nem o contrário;
+- ao salvar, a chave é conferida **sem mudar nada** (Render lista owners, Cloudflare verifica o token, Oracle lê a tenancy, AWS pergunta a identidade e faz um `DryRun` do reboot);
+- quem gerencia a integração liga ou desliga cada ação; sem nenhuma ligada, o Claude nem recebe a ferramenta;
+- a API aprova só com `claude.approve` no site, só se ainda estiver `proposed`, dentro do prazo, com a chave salva e a ação ligada (a atualização é atômica: se duas pessoas tocam juntas, só uma vale);
+- o worker só executa linhas `approved`, e confere de novo chave, ação ligada, recurso e integração antes de chamar o provedor;
+- sugestão sem resposta em 2 h, ou de incidente já resolvido, **expira**; ação presa em `running` por 10 min vira `failed` com o aviso de conferir no provedor;
+- tudo vai para o histórico (`action.proposed/approved/rejected/succeeded/failed/expired`).
 
 ## 7. Verificação (antes de lançar)
 
 - Pergunta fora do escopo → recusa em 1 frase, zero chamadas de ferramenta.
 - Pergunta sobre limite de provedor sem cache → 1 busca em domínio oficial, URL em `sources`, trecho salvo em `doc_snippets`. Repetir a pergunta → nenhuma busca nova.
 - URL inventada em `sources` → marcada "não verificada" pelo backend.
-- `propose_action` → nenhum efeito real até a aprovação.
+- `propose_action` → nenhum efeito real até a aprovação (testado de ponta a ponta em 08/12: 13 checagens com o banco e a API reais, Claude e Render falsos).
 - 10 diagnósticos de incidentes simulados → medir tokens por diagnóstico e a taxa de cache hit, e ajustar o `effort`.

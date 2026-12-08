@@ -4,7 +4,8 @@ import { ArrowRight, CircleAlert, CircleCheck, ExternalLink, HelpCircle, LoaderC
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ApiError, api } from "@/lib/api";
-import type { IncidentDiagnosis } from "@/lib/incidents-server";
+import type { IncidentAction, IncidentDiagnosis } from "@/lib/incidents-server";
+import { ActionProposals } from "./action-proposals";
 
 const CONFIDENCE: Record<"low" | "medium" | "high", { label: string; cls: string }> = {
   low: { label: "confiança baixa", cls: "text-warn" },
@@ -29,25 +30,41 @@ const host = (url: string) => {
  * Claude's diagnosis on the incident page (Parte 6a). Asking queues it on the API; while it is queued or
  * running the panel polls every 3 s. Sources the backend could not verify are shown as such, in amber.
  * Automatic diagnoses (Parte 6b) say so, and a reused answer links to the incident it came from.
+ * Parte 6c: actions Claude proposed show below, with Aprovar / Recusar; the panel also polls while one runs.
  */
-export function DiagnosisPanel({ incidentId, initial, canAsk }: { incidentId: string; initial: IncidentDiagnosis | null; canAsk: boolean }) {
+export function DiagnosisPanel({
+  incidentId,
+  initial,
+  canAsk,
+  initialActions = [],
+  canApprove = false,
+}: {
+  incidentId: string;
+  initial: IncidentDiagnosis | null;
+  canAsk: boolean;
+  initialActions?: IncidentAction[];
+  canApprove?: boolean;
+}) {
   const [d, setD] = useState<IncidentDiagnosis | null>(initial);
+  const [actions, setActions] = useState<IncidentAction[]>(initialActions);
+  const acting = actions.some((a) => a.status === "approved" || a.status === "running");
   const [error, setError] = useState<{ message: string; code: string } | null>(null);
   const [asking, setAsking] = useState(false);
   const live = d?.status === "queued" || d?.status === "running";
 
   useEffect(() => {
-    if (!live) return;
+    if (!live && !acting) return;
     const t = setInterval(async () => {
       try {
-        const r = await api<{ diagnosis: IncidentDiagnosis | null }>(`/api/me/incidents/${incidentId}/diagnosis`);
+        const r = await api<{ diagnosis: IncidentDiagnosis | null; actions?: IncidentAction[] }>(`/api/me/incidents/${incidentId}/diagnosis`);
         setD(r.diagnosis);
+        if (r.actions) setActions(r.actions);
       } catch {
         /* keep polling; a blip should not clear the panel */
       }
     }, 3000);
     return () => clearInterval(t);
-  }, [live, incidentId]);
+  }, [live, acting, incidentId]);
 
   async function ask() {
     setAsking(true);
@@ -156,7 +173,7 @@ export function DiagnosisPanel({ incidentId, initial, canAsk }: { incidentId: st
         </p>
       ) : (
         <p className="text-[13px] leading-relaxed text-ink-soft">
-          O Claude lê o resumo deste incidente, consulta só a documentação oficial do provedor e sugere a causa e os próximos passos. Nada é alterado na sua infraestrutura. Usa a chave de API da sua conta.
+          O Claude lê o resumo deste incidente, consulta só a documentação oficial do provedor e sugere a causa e os próximos passos. Nada é alterado na sua infraestrutura sem você aprovar. Usa a chave de API da sua conta.
         </p>
       )}
 
@@ -166,6 +183,8 @@ export function DiagnosisPanel({ incidentId, initial, canAsk }: { incidentId: st
           {d.costUsd !== null && d.costUsd > 0 ? ` · ${usd(d.costUsd)}` : ""}
         </p>
       ) : null}
+      {!live ? <ActionProposals actions={actions} canApprove={canApprove} onChange={(a) => setActions((cur) => cur.map((x) => (x.id === a.id ? a : x)))} /> : null}
+
       {r?.reusedFrom ? (
         <p className="text-[12px] leading-snug text-ink-soft">
           O mesmo problema foi diagnosticado em {at(r.reusedFrom.at)}, então esta resposta foi reaproveitada, sem novo custo.{" "}

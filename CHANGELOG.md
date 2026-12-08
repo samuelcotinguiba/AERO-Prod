@@ -2,6 +2,35 @@
 
 Organizado por etapa. Datas em 2026.
 
+## Claude sugere ações, você aprova (Parte 6c) · 08/12
+
+- **O Claude agora pode sugerir uma ação** no diagnóstico de um incidente, e **nada roda sem uma pessoa aprovar**:
+  - **Render:** reiniciar o serviço ou refazer o deploy do último commit;
+  - **Oracle:** reiniciar a VM (de forma limpa) ou ligar uma VM parada;
+  - **AWS:** reiniciar uma instância EC2;
+  - **Cloudflare:** limpar todo o cache de uma zona.
+- **Na página do incidente**, abaixo do diagnóstico, aparece "O Claude sugere", com o motivo. Quem tem "Aprovar ações" no site vê **Aprovar** e **Recusar**. Aprovar mostra exatamente o que vai acontecer e pede "Sim, executar agora". Em poucos segundos aparece "feita" ou "falhou", com o motivo.
+- **No celular:** um push "Claude sugere · (site)" para quem pode aprovar. Tocar abre o incidente; aprovar é sempre na tela.
+- **Em Integrações → (conta) → Ações do Claude:** você liga quais ações o Claude pode sugerir e cola uma **chave de ações separada** da chave de leitura. O Aero confere a chave sem mudar nada no provedor (na AWS, com um teste de reinício que não reinicia) e guarda cifrada.
+- **Travas:**
+  - no máximo 2 sugestões por diagnóstico, só das ações ligadas e que fazem sentido no estado atual (ex.: "ligar" só VM parada);
+  - a sugestão expira em 2 h ou quando o incidente se resolve;
+  - aprovar de novo, ou duas pessoas ao mesmo tempo, não executa duas vezes;
+  - se a chave for apagada ou a ação desligada depois de aprovada, nada roda;
+  - tudo fica no histórico do incidente.
+- **Correção na documentação:** o Render tem, sim, API key "Read only" (`docs/conectores.md` dizia que não). Use uma assim para a leitura.
+- **Migração 0020:** colunas novas em `ai_actions` (incidente, diagnóstico, recurso, site, prazo, horários) e o estado "expirou".
+- **Testado:**
+  - 34 testes novos (410 no total) e typecheck passando;
+  - de ponta a ponta com o banco local e a API de verdade, Claude e Render falsos: 13 checagens (proposta, push só para quem aprova, 403 para quem não pode, aprovação única, execução com a chave de ações, recusa, prazo, chave apagada, incidente resolvido);
+  - tela conferida em 390 px e 1280 px.
+- **Falta testar com contas reais:** veja `docs/testes-pendentes.md`.
+
+## Worker voltou a coletar · 07/12
+
+- O worker falhava a cada 15 s ao procurar o que coletar: o banco de desenvolvimento (Supabase) ainda não tinha as migrações 0017–0019 (faltava o provedor `oracle`). Migrações aplicadas; a coleta voltou.
+- Quando um job do worker falha, o log agora mostra **o motivo real do Postgres** (ex.: `[22P02] invalid input value…`) e não só a consulta.
+
 ## Pronto para subir na Oracle (Parte 7) · 06/12
 
 - **Tudo preparado para a Oracle Cloud grátis, em São Paulo**, em duas VMs:

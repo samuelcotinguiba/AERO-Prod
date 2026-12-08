@@ -53,6 +53,20 @@ export function pushRecipients(people: readonly Person[], incident: IncidentEven
   return people.filter((p) => shouldPush(p, incident)).map((p) => p.userId);
 }
 
+/**
+ * "Claude sugere" (Parte 6c): only people who may approve actions on that site (claude.approve) and still
+ * hear notifications from it, with push on. Severity preferences don't filter it: it is a question to them.
+ */
+export function approvalRecipients(people: readonly Person[], site: { siteId: string; organizationId: string }): string[] {
+  return people
+    .filter((p) => {
+      const actor = actorFor(p, site);
+      if (!can(actor, site.siteId, "claude.approve") || !can(actor, site.siteId, "notifications.receive")) return false;
+      return (p.prefs[site.siteId] ?? DEFAULT_PREF).push;
+    })
+    .map((p) => p.userId);
+}
+
 /* ───────────── e-mail digest ───────────── */
 
 export interface SiteStats {

@@ -7,7 +7,7 @@ export const provider = pgEnum("provider", ["aws", "azure", "cloudflare", "supab
 export const health = pgEnum("health", ["healthy", "sleeping", "degraded", "down", "unknown"]);
 export const severity = pgEnum("severity", ["info", "warning", "critical"]);
 export const incidentStatus = pgEnum("incident_status", ["open", "acknowledged", "resolved"]);
-export const actionStatus = pgEnum("action_status", ["proposed", "approved", "rejected", "running", "succeeded", "failed"]);
+export const actionStatus = pgEnum("action_status", ["proposed", "approved", "rejected", "running", "succeeded", "failed", "expired"]);
 
 const orgId = () =>
   text()
@@ -215,23 +215,50 @@ export const aiSessions = pgTable("ai_sessions", {
   createdAt: createdAt(),
 });
 
-/** Every action Claude proposes is recorded here and only runs after human approval. */
-export const aiActions = pgTable("ai_actions", {
-  id: uuid().primaryKey().defaultRandom(),
-  organizationId: orgId(),
-  sessionId: uuid().references(() => aiSessions.id, { onDelete: "set null" }),
-  integrationId: uuid()
-    .notNull()
-    .references(() => integrations.id, { onDelete: "cascade" }),
-  actionId: text().notNull(),
-  params: jsonb().notNull(),
-  rationale: text().notNull(),
-  status: actionStatus().notNull().default("proposed"),
-  decidedBy: text().references(() => user.id, { onDelete: "set null" }),
-  decidedAt: timestamp({ withTimezone: true }),
-  result: jsonb(),
-  createdAt: createdAt(),
-});
+/**
+ * Every action Claude proposes is recorded here and only runs after human approval (Parte 6c):
+ * proposed → approved (a person with claude.approve) → running → succeeded | failed;
+ * or rejected, or expired (nobody answered in time, or the incident was resolved first).
+ * The worker runs it with the integration's separate write credential (integrations.action_credentials).
+ */
+export const aiActions = pgTable(
+  "ai_actions",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    organizationId: orgId(),
+    sessionId: uuid().references(() => aiSessions.id, { onDelete: "set null" }),
+    integrationId: uuid()
+      .notNull()
+      .references(() => integrations.id, { onDelete: "cascade" }),
+    /** Catalog id (@aero/connectors/actions), e.g. render.restart. */
+    actionId: text().notNull(),
+    params: jsonb().notNull(),
+    /** Why Claude proposes it (pt-BR, shown before approving). */
+    rationale: text().notNull(),
+    status: actionStatus().notNull().default("proposed"),
+    decidedBy: text().references(() => user.id, { onDelete: "set null" }),
+    decidedAt: timestamp({ withTimezone: true }),
+    /** { message, ref? } on success; { error } on failure (pt-BR, never a secret). */
+    result: jsonb(),
+    createdAt: createdAt(),
+    incidentId: uuid().references(() => incidents.id, { onDelete: "cascade" }),
+    diagnosisId: uuid().references(() => aiDiagnoses.id, { onDelete: "set null" }),
+    resourceId: uuid().references(() => resources.id, { onDelete: "cascade" }),
+    /** Site of the incident: approval is checked against claude.approve here. */
+    siteId: uuid(),
+    /** Whose diagnosis proposed it. */
+    proposedBy: text().references(() => user.id, { onDelete: "set null" }),
+    expiresAt: timestamp({ withTimezone: true }),
+    startedAt: timestamp({ withTimezone: true }),
+    finishedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    index().on(t.incidentId, t.createdAt),
+    index("ai_actions_approved").on(t.createdAt).where(sql`status = 'approved'`),
+    // The same action on the same resource is never pending twice for one incident.
+    uniqueIndex("ai_actions_live").on(t.incidentId, t.actionId, t.resourceId).where(sql`status in ('proposed', 'approved', 'running')`),
+  ],
+);
 
 /**
  * Claude, per person (decision 30/11): each account uses its own Anthropic API key, so each person

@@ -310,6 +310,21 @@ export function describeActivity(e: Pick<ActivityEntry, "action" | "meta">): str
       return "pediu um diagnóstico ao Claude";
     case "incident.diagnosis_failed":
       return "pediu um diagnóstico ao Claude, que não terminou";
+    // Parte 6c: actions proposed by Claude, decided by a person.
+    case "action.proposed":
+      return `recebeu do Claude a sugestão "${m.label}" em ${m.resource}`;
+    case "action.approved":
+      return `aprovou "${m.label}" em ${m.resource}`;
+    case "action.rejected":
+      return `recusou "${m.label}" em ${m.resource}`;
+    case "action.succeeded":
+      return `"${m.label}" em ${m.resource} foi feita`;
+    case "action.failed":
+      return `"${m.label}" em ${m.resource} falhou${m.error ? `: ${m.error}` : ""}`;
+    case "action.expired":
+      return `a sugestão "${m.label}" em ${m.resource} expirou sem resposta`;
+    case "integration.actions_updated":
+      return "mudou as ações do Claude de uma integração";
     default:
       return e.action;
   }

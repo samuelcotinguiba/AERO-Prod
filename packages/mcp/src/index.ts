@@ -7,3 +7,4 @@ export { CEILINGS, PAGE, RANGES, TOOL_DEFINITIONS, runTool, storyMetrics, type S
 export { drizzleStore } from "./store";
 export { DOC_PROVIDERS, providerOfUrl, rankSnippets, terms, type SnippetRow } from "./docs";
 export { fit, pickFields, safeMeta, stableStringify, stats } from "./format";
+export { MAX_PROPOSALS_PER_DIAGNOSIS, PROPOSE_ACTION_TOOL, actionsBrief, checkProposal, type ActionOption, type Proposal } from "./actions";

@@ -13,6 +13,7 @@ import { createPushSender, normalizeSubject, vapidFromEnv } from "@aero/notify/p
 import { enqueueAutoDiagnoses, purgeDocSnippets, runQueuedDiagnoses } from "./ai";
 import { evaluateAlerts } from "./alerts";
 import { notifyIncident, runDigest } from "./notifications";
+import { runApprovedActions } from "./actions";
 import { purgeArchivedCards } from "./board";
 import { runCalendarSync, scheduleCalendarSyncs } from "./calendar";
 import { runGithubSync, scheduleGithubSyncs } from "./github";
@@ -33,6 +34,12 @@ export function warnRedis(err: Error & { code?: string }) {
   if (now - lastRedisWarning < 60_000) return;
   lastRedisWarning = now;
   console.error(`[redis] sem conexão (${err.code ?? err.message}); tentando de novo a cada 10 s…`);
+}
+/** Drizzle wraps Postgres errors ("Failed query: …"); the real reason lives in err.cause. */
+function errText(err: Error): string {
+  const cause = (err as Error & { cause?: { message?: string; code?: string } }).cause;
+  const first = err.message.split("\n")[0] ?? "";
+  return cause?.message ? `${first.slice(0, 120)} → ${cause.code ? `[${cause.code}] ` : ""}${cause.message}` : err.message;
 }
 connection.on("error", warnRedis);
 connection.on("ready", () => {
@@ -77,7 +84,7 @@ const notifier = new Worker(
   { connection, concurrency: 5 },
 );
 notifier.on("error", warnRedis);
-notifier.on("failed", (job, err) => console.error(`[notify] job ${job?.id} failed:`, err.message));
+notifier.on("failed", (job, err) => console.error(`[notify] job ${job?.id} failed:`, errText(err)));
 
 // A tick every 15 s finds what is due (uptime: 30 s / 1 min / 5 min; clouds: 5–10 min) and fans out one job each.
 await collectQueue.upsertJobScheduler("collect-tick", { every: 15_000 }, { name: "tick", data: {} });
@@ -134,11 +141,16 @@ alerter.on("error", warnRedis);
 // Automatic diagnosis (Parte 6b): every 30 s, critical incidents of people who turned it on go to the same queue.
 await aiQueue.upsertJobScheduler("ai-tick", { every: 5_000 }, { name: "diagnose", data: {} });
 await aiQueue.upsertJobScheduler("ai-auto", { every: 30_000 }, { name: "auto", data: {} });
-const aiWorker = new Worker(QUEUES.ai, async (job) => (job.name === "auto" ? enqueueAutoDiagnoses(db) : runQueuedDiagnoses(db)), { connection, concurrency: 1 });
+// Same 5 s tick: diagnoses, then actions a person approved (Parte 6c; only `approved` rows ever run).
+const aiWorker = new Worker(
+  QUEUES.ai,
+  async (job) => (job.name === "auto" ? enqueueAutoDiagnoses(db) : { diagnoses: await runQueuedDiagnoses(db, 2, sendPush), actions: await runApprovedActions(db) }),
+  { connection, concurrency: 1 },
+);
 aiWorker.on("error", warnRedis);
-aiWorker.on("failed", (job, err) => console.error(`[ai] job ${job?.id} failed:`, err.message));
-alerter.on("failed", (job, err) => console.error(`[alerts] job ${job?.id} failed:`, err.message));
-worker.on("failed", (job, err) => console.error(`[collect] job ${job?.id} failed:`, err.message));
+aiWorker.on("failed", (job, err) => console.error(`[ai] job ${job?.id} failed:`, errText(err)));
+alerter.on("failed", (job, err) => console.error(`[alerts] job ${job?.id} failed:`, errText(err)));
+worker.on("failed", (job, err) => console.error(`[collect] job ${job?.id} failed:`, errText(err)));
 console.log("worker up, listening on", Object.values(QUEUES).join(", "));
 
 const shutdown = async () => {

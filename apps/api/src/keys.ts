@@ -36,7 +36,9 @@ interface Sealed {
 
 async function collect(): Promise<Sealed[]> {
   const [ints, res, ai, cal] = await Promise.all([
-    db.select({ id: integrations.id, org: integrations.organizationId, provider: integrations.provider, credentials: integrations.credentials }).from(integrations),
+    db
+      .select({ id: integrations.id, org: integrations.organizationId, provider: integrations.provider, credentials: integrations.credentials, actionCredentials: integrations.actionCredentials })
+      .from(integrations),
     db
       .select({ id: resources.id, org: resources.organizationId, meta: resources.meta })
       .from(resources)
@@ -51,6 +53,14 @@ async function collect(): Promise<Sealed[]> {
       context: secretContext.integration(i.org, i.provider),
       save: (e: Envelope) => db.update(integrations).set({ credentials: e }).where(eq(integrations.id, i.id)),
     })),
+    ...ints
+      .filter((i) => i.actionCredentials)
+      .map((i) => ({
+        where: `chave de ações ${i.provider}`,
+        envelope: i.actionCredentials as Envelope,
+        context: secretContext.integrationAction(i.org, i.provider),
+        save: (e: Envelope) => db.update(integrations).set({ actionCredentials: e }).where(eq(integrations.id, i.id)),
+      })),
     ...res.map((r) => ({
       where: "cabeçalho do Uptime",
       envelope: (r.meta as { headers: Envelope }).headers,

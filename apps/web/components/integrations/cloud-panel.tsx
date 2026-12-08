@@ -6,6 +6,7 @@ import { StatusDot, StatusPill } from "@/components/status";
 import { ApiError, relativeTime } from "@/lib/api";
 import { CLOUD_PROVIDERS, POLL_CHOICES, fmtMoney, pollEstimate, pollPhrase, type CloudIntegration, type CloudProvider, type SiteIntegrationsView } from "@/lib/integrations";
 import { integrationsApi } from "@/lib/integrations-client";
+import { ActionsBlock } from "./actions-block";
 import { ConnectSheet, Switch } from "./connect-sheet";
 
 const SOON = [
@@ -176,6 +177,8 @@ function IntegrationBlock({
           <p className="text-[11px] text-ink-faint">{POLL_HINT[i.provider]}</p>
         </div>
       ) : null}
+
+      {i.manageable && i.actions ? <ActionsBlock i={i} siteId={siteId} onChanged={onChanged} notify={notify} /> : null}
 
       {i.manageable ? (
         <div className="flex flex-wrap items-center gap-2">
