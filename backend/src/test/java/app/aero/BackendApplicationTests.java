@@ -1,4 +1,4 @@
-package app.aero.backend;
+package app.aero;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
