@@ -1,0 +1,1 @@
+ALTER TABLE "boards" ADD COLUMN "prefix_history" jsonb DEFAULT '[]'::jsonb NOT NULL;
