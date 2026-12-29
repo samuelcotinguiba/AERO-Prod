@@ -1,0 +1,59 @@
+package app.aero.sites;
+
+import static app.aero.sites.Permissao.COMENTAR_INCIDENTES;
+import static app.aero.sites.Permissao.EDITAR_CARTOES;
+import static app.aero.sites.Permissao.GERENCIAR_INCIDENTES;
+import static app.aero.sites.Permissao.MOVER_CARTOES;
+import static app.aero.sites.Permissao.PERGUNTAR_AO_CLAUDE;
+import static app.aero.sites.Permissao.RECEBER_AVISOS;
+import static app.aero.sites.Permissao.VER_ATIVIDADE;
+import static app.aero.sites.Permissao.VER_CODIGO;
+import static app.aero.sites.Permissao.VER_INCIDENTES;
+import static app.aero.sites.Permissao.VER_LOGS;
+import static app.aero.sites.Permissao.VER_METRICAS;
+import static app.aero.sites.Permissao.VER_QUADRO;
+import static app.aero.sites.Permissao.VER_SITE;
+
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Set;
+
+import com.fasterxml.jackson.annotation.JsonValue;
+
+/** Papel de uma pessoa num site. Cada um tem tudo do anterior e mais um pouco. */
+public enum Papel {
+
+	VIEWER("viewer", EnumSet.of(VER_SITE, VER_METRICAS, VER_INCIDENTES, RECEBER_AVISOS, COMENTAR_INCIDENTES,
+			VER_ATIVIDADE)),
+	OPERATOR("operator", somar(VIEWER, GERENCIAR_INCIDENTES, PERGUNTAR_AO_CLAUDE, VER_QUADRO)),
+	/** Deploy e nomes de variáveis ficam de fora por serem sensíveis: só com concessão à parte. */
+	DEVELOPER("developer", somar(OPERATOR, EDITAR_CARTOES, MOVER_CARTOES, VER_CODIGO, VER_LOGS)),
+	OWNER("owner", EnumSet.allOf(Permissao.class));
+
+	private final String codigo;
+
+	private final Set<Permissao> permissoes;
+
+	Papel(String codigo, EnumSet<Permissao> permissoes) {
+		this.codigo = codigo;
+		this.permissoes = Collections.unmodifiableSet(permissoes);
+	}
+
+	/** É o código que vai no JSON e no banco, nunca o nome da constante. */
+	@JsonValue
+	public String obterCodigo() {
+		return codigo;
+	}
+
+	/** Só leitura: a lista do papel não muda em tempo de execução. */
+	public Set<Permissao> obterPermissoes() {
+		return permissoes;
+	}
+
+	private static EnumSet<Permissao> somar(Papel base, Permissao... extras) {
+		EnumSet<Permissao> soma = EnumSet.copyOf(base.permissoes);
+		Collections.addAll(soma, extras);
+		return soma;
+	}
+
+}
