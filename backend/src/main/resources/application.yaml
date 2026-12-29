@@ -1,6 +1,9 @@
 spring:
   application:
     name: backend
+  config:
+    # O .env da raiz, o mesmo do Node. Opcional: no contêiner e no CI ele não existe.
+    import: optional:file:../.env[.properties]
   datasource:
     url: jdbc:postgresql://localhost:5433/aero
     username: aero
@@ -14,3 +17,7 @@ spring:
 
 server:
   port: 4100
+
+aero:
+  # Sem valor padrão de propósito: sem o segredo, o backend não sobe.
+  auth-secret: ${BETTER_AUTH_SECRET}
