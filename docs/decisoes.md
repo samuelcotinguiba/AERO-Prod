@@ -195,3 +195,5 @@ Formato: decisão · por quê · alternativa descartada. Datas em 2026.
 | 29/12 | CI com Java 25 (Temurin) e Node 26 | são as versões do `pom.xml` e da imagem de produção (`deploy/Dockerfile`) | a versão mínima do Node (22) |
 | 29/12 | Banco dos testes do backend pelo Testcontainers, sem serviço de Postgres no CI e sem segredos | o mesmo comando roda igual no computador e no CI | serviço de Postgres no workflow |
 | 29/12 | Actions fixadas pelo SHA completo do commit | uma tag pode ser movida e passar a rodar outro código no CI | usar a tag (`@v7`) |
+| 29/12 | Bloqueio da API do Supabase no `afterMigrate.sql` do Flyway, mantido também no `migrate.ts` | tabela nova precisa nascer trancada, e o Node ainda está em uso | só no `migrate.ts`; repetir em cada migração |
+| 29/12 | Imagem do backend em duas etapas, sem usuário root, heap em 75% do contêiner e sem rodar os testes na montagem | a imagem final leva só o `.jar` e o Java; os testes precisam de Docker e já rodam no CI | uma etapa só, com o JDK na imagem final |
