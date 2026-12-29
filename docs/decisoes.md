@@ -190,3 +190,4 @@ Formato: decisão · por quê · alternativa descartada. Datas em 2026.
 | 28/12 | Limite de login por IP do visitante; páginas montadas pelo servidor web contam por sessão; conferir a sessão não tem limite | atrás do Caddy todo mundo parecia vir do mesmo endereço | um limite só para todos |
 | 28/12 | Redis guarda só as últimas 1.000 tarefas de cada fila | o contêiner tem 256 MB e não descarta nada sozinho | guardar tudo |
 | 28/12 | Custos em moedas diferentes aparecem separados | somar real com dólar dá um número falso | converter pelo câmbio |
+| 29/12 | Backend Java sem `spring-modulith-starter-jdbc` (registro de eventos no banco) | o projeto terá a própria fila | guardar os eventos com o Spring Modulith |

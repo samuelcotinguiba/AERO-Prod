@@ -2,6 +2,12 @@
 
 Organizado por etapa. Datas em 2026.
 
+## Começo do backend em Java · 29/12
+
+- **Nova pasta `backend/`** com o esqueleto em Java 25 e Spring Boot. Ainda não faz nada: o Aero continua rodando pela API e pelo worker de sempre.
+- **Sem o `spring-modulith-starter-jdbc`**, que guardaria os eventos no banco: o Aero terá a própria fila para isso. Os outros módulos do Spring Modulith continuam.
+- **O teste sobe um Postgres descartável** no Docker (Testcontainers), sem tocar no banco de desenvolvimento. Rodar `./mvnw test` dentro de `backend/`, com o Docker ligado.
+
 ## Funcionando no Windows · 28/12
 
 - **`npm run env:check` e `env:sync` agora funcionam no Windows.** Com as quebras de linha do Windows, eles não reconheciam nenhuma variável: diziam que estava tudo certo e não criavam o `.env`. O `npm run deploy:env` tinha o mesmo problema e também foi corrigido.

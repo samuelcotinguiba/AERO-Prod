@@ -18,6 +18,7 @@ Leia antes de mexer: `README.md`, `docs/README.md`, `docs/arquitetura.md`, `docs
 - Monorepo npm workspaces + Turborepo, TypeScript ponta a ponta, Node 22+ (roda em Node 26).
 - `apps/web` Next.js 16 (PWA). **Atenção:** é uma versão nova com mudanças. Leia `apps/web/AGENTS.md` e a doc em `node_modules/next/dist/docs/` antes de usar APIs do Next.
 - `apps/api` Fastify + Better Auth · `apps/worker` BullMQ (cliente `ioredis` pronto, ESM) · `packages/db` Drizzle + PostgreSQL/TimescaleDB · `packages/permissions`, `packages/board`, `packages/notify`, `packages/connectors`, `packages/crypto`, `packages/ai` (Claude), `packages/mcp` (aero-mcp).
+- `backend/` Java 25 + Spring Boot (Maven, Spring Modulith): começo do refactor, por enquanto só o esqueleto. Testes: `./mvnw test` dentro de `backend/`, com o Docker ligado.
 
 ```bash
 npm run db:up        # Docker: Postgres/Timescale na porta 5433 (a 5432 é de um Postgres local), Redis 6379
