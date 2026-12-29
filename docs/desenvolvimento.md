@@ -224,7 +224,8 @@ O backend **não lê o `DATABASE_URL` nem o `.env`**. Sem as três variáveis ab
    ```powershell
    $env:SPRING_DATASOURCE_URL = 'jdbc:postgresql://aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=require'
    $env:SPRING_DATASOURCE_USERNAME = 'postgres.<código>'
-   $env:SPRING_DATASOURCE_PASSWORD = Read-Host   # digite a senha
+   $senha = Read-Host 'Senha' -AsSecureString   # aparece só como asteriscos
+   $env:SPRING_DATASOURCE_PASSWORD = [System.Net.NetworkCredential]::new('', $senha).Password
    cd backend; .\mvnw.cmd spring-boot:run
    ```
 
