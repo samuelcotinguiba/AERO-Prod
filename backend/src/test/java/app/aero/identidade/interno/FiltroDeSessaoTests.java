@@ -14,6 +14,7 @@ import app.aero.identidade.Pessoa;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.skyscreamer.jsonassert.JSONAssert;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -42,8 +43,8 @@ class FiltroDeSessaoTests {
 	static class QuemSouEu {
 
 		@GetMapping("/teste/quem-sou-eu")
-		String nome(@AuthenticationPrincipal Pessoa pessoa) {
-			return pessoa.nome();
+		Pessoa quemSouEu(@AuthenticationPrincipal Pessoa pessoa) {
+			return pessoa;
 		}
 
 		@GetMapping("/teste/autenticacao")
@@ -63,7 +64,8 @@ class FiltroDeSessaoTests {
 	@BeforeEach
 	void criarSessao() {
 		jdbc.sql("""
-				insert into "user" (id, name, email) values ('pessoa-filtro', 'Maria Teste', 'filtro@exemplo.test')
+				insert into "user" (id, name, email, email_verified)
+				values ('pessoa-filtro', 'Maria Teste', 'filtro@exemplo.test', true)
 				""").update();
 		jdbc.sql("""
 				insert into session (id, token, user_id, expires_at)
@@ -83,7 +85,9 @@ class FiltroDeSessaoTests {
 			var resposta = chamar(cookie);
 
 			assertThat(resposta.statusCode()).as(cookie).isEqualTo(200);
-			assertThat(resposta.body()).isEqualTo("Maria Teste");
+			JSONAssert.assertEquals("""
+					{"id":"pessoa-filtro","nome":"Maria Teste","email":"filtro@exemplo.test","emailConfirmado":true}
+					""", resposta.body(), true);
 			assertThat(resposta.headers().allValues("set-cookie")).isEmpty();
 		}
 	}
@@ -92,6 +96,15 @@ class FiltroDeSessaoTests {
 	void autenticaSemSenhaNemPapeis() throws Exception {
 		assertThat(chamar("/teste/autenticacao", COMUM + VALIDO).body())
 				.isEqualTo("PreAuthenticatedAuthenticationToken null []");
+	}
+
+	@Test
+	void cookieVencidoResponde401() throws Exception {
+		jdbc.sql("update session set expires_at = now() - interval '1 second' where id = 'sessao-filtro'").update();
+
+		for (String cookie : new String[] { COMUM + VALIDO, SEGURO + VALIDO }) {
+			assertThat(chamar(cookie).statusCode()).as(cookie).isEqualTo(401);
+		}
 	}
 
 	@Test
@@ -104,7 +117,9 @@ class FiltroDeSessaoTests {
 	void semCookieValidoResponde401MesmoDepoisDeUmPedidoAutenticado() throws Exception {
 		assertThat(chamar(COMUM + VALIDO).statusCode()).isEqualTo(200);
 
-		for (String cookie : new String[] { null, COMUM + FALSO, "outro=" + VALIDO }) {
+		var alterado = VALIDO.replace("tokenDeTeste003", "tokenDeTeste004");
+
+		for (String cookie : new String[] { null, COMUM + FALSO, COMUM + alterado, SEGURO + alterado, "outro=" + VALIDO }) {
 			var resposta = chamar(cookie);
 
 			assertThat(resposta.statusCode()).as(String.valueOf(cookie)).isEqualTo(401);
