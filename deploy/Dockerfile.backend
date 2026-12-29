@@ -1,0 +1,22 @@
+# Backend em Java. O contexto é a raiz do repositório:
+#   docker build -f deploy/Dockerfile.backend .
+FROM eclipse-temurin:25-jdk AS construcao
+WORKDIR /app
+
+# Dependências primeiro: só baixa de novo quando o pom.xml ou o wrapper mudam.
+COPY backend/.mvn .mvn
+COPY backend/mvnw backend/pom.xml ./
+RUN ./mvnw -B dependency:go-offline
+
+COPY backend/src src
+# Sem testes só aqui: eles precisam de Docker e já rodam no CI.
+RUN ./mvnw -B package -DskipTests
+
+FROM eclipse-temurin:25-jre
+WORKDIR /app
+RUN useradd --system --no-create-home --uid 10001 aero
+COPY --from=construcao /app/target/*.jar app.jar
+USER aero
+EXPOSE 4100
+# Banco e senha vêm de fora, pelas variáveis SPRING_DATASOURCE_*.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "app.jar"]
