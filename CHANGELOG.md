@@ -2,6 +2,15 @@
 
 Organizado por etapa. Datas em 2026.
 
+## Verificação automática no GitHub (CI) · 29/12
+
+- **Todo PR e todo push na `main` são conferidos sozinhos** (`.github/workflows/ci.yml`), em dois trabalhos separados:
+  - **backend:** `./mvnw -B verify`, que compila, roda os testes e monta o pacote (Java 25);
+  - **node:** `npm ci`, `npm run typecheck` e `npx vitest run` (Node 26).
+- **Não usa segredos nem `.env`.** O banco dos testes sobe sozinho no Docker (Testcontainers).
+- Um push novo na mesma branch ou PR cancela a execução anterior, e cada trabalho para depois de 15 minutos.
+- As actions são fixadas pelo SHA do commit, com a versão anotada ao lado.
+
 ## Começo do backend em Java · 29/12
 
 - **Nova pasta `backend/`** com o esqueleto em Java 25 e Spring Boot. Ainda não faz nada: o Aero continua rodando pela API e pelo worker de sempre.
