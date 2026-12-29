@@ -1,7 +1,10 @@
 package app.aero.sites;
 
-import static app.aero.sites.Permissao.COMENTAR_INCIDENTES;
+import static app.aero.sites.Permissao.RECEBER_AVISOS;
+import static app.aero.sites.Permissao.VER_ATIVIDADE;
 import static app.aero.sites.Permissao.VER_CUSTOS;
+import static app.aero.sites.Permissao.VER_INCIDENTES;
+import static app.aero.sites.Permissao.VER_METRICAS;
 import static app.aero.sites.Permissao.VER_SITE;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -39,11 +42,29 @@ class AcessosTests {
 	}
 
 	@Test
-	void deveDevolverOsDadosDoSiteParaQuemEDono() {
-		var site = criarSite("org-maria", "Loja");
+	void deveListarTodosOsSitesDaDona() {
+		var loja = criarSite("org-maria", "Loja");
+		var blog = criarSite("org-maria", "Blog");
+		criarSite("org-joao", "De outra pessoa");
 
-		assertThat(acessos.listarPorPessoa("maria")).containsExactly(new Acesso(site, "Loja", "loja",
-				"https://loja.exemplo.test", "org-maria", true, Papel.OWNER.obterPermissoes()));
+		var lista = acessos.listarPorPessoa("maria");
+
+		assertThat(lista).containsExactly(
+				new Acesso(blog, "Blog", "blog", "https://blog.exemplo.test", "org-maria", true,
+						Papel.OWNER.obterPermissoes()),
+				new Acesso(loja, "Loja", "loja", "https://loja.exemplo.test", "org-maria", true,
+						Papel.OWNER.obterPermissoes()));
+		assertThat(lista).allSatisfy(acesso -> assertThat(acesso.permissoes()).hasSize(21));
+	}
+
+	@Test
+	void deveListarSoOSiteDoMembro() {
+		var blog = criarSite("org-joao", "Blog");
+		criarSite("org-joao", "Sem convite");
+		criarAcesso(blog, "maria", "operator", "[]", "[]");
+
+		assertThat(acessos.listarPorPessoa("maria")).containsExactly(new Acesso(blog, "Blog", "blog",
+				"https://blog.exemplo.test", "org-joao", false, Papel.OPERATOR.obterPermissoes()));
 	}
 
 	@Test
@@ -62,7 +83,8 @@ class AcessosTests {
 
 		assertThat(acessos.listarPorPessoa("maria")).singleElement().satisfies(acesso -> {
 			assertThat(acesso.donoDaOrganizacao()).isFalse();
-			assertThat(acesso.permissoes()).contains(VER_SITE, VER_CUSTOS).doesNotContain(COMENTAR_INCIDENTES);
+			assertThat(acesso.permissoes()).containsExactly(VER_SITE, VER_METRICAS, VER_INCIDENTES, RECEBER_AVISOS,
+					VER_ATIVIDADE, VER_CUSTOS);
 		});
 	}
 
@@ -88,17 +110,19 @@ class AcessosTests {
 	}
 
 	@Test
-	void deveEsconderSiteDeQuemNaoPodeVer() {
-		var revogado = criarSite("org-joao", "Blog");
-		criarAcesso(revogado, "maria", "operator", "[]", "[\"site.view\"]");
-		criarSite("org-joao", "Sem convite");
-		criarOrganizacao("org-terceira");
-		criarSite("org-terceira", "De outra organização");
-		// Ser membro da organização sem ser dono não abre os sites dela.
-		criarMembro("org-terceira", "maria", "member");
+	void deveEsconderSiteComVerSiteRevogado() {
+		var site = criarSite("org-joao", "Blog");
+		criarAcesso(site, "maria", "operator", "[]", "[\"site.view\"]");
 
 		assertThat(acessos.listarPorPessoa("maria")).isEmpty();
-		assertThat(acessos.listarPorPessoa("ninguem")).isEmpty();
+	}
+
+	@Test
+	void deveIgnorarMembroDaOrganizacaoSemAcessoAoSite() {
+		criarSite("org-joao", "Blog");
+		criarMembro("org-joao", "maria", "member");
+
+		assertThat(acessos.listarPorPessoa("maria")).isEmpty();
 	}
 
 	@Test
