@@ -1,0 +1,42 @@
+package app.aero.identidade.interno;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+
+class CookieAssinadoTests {
+
+	private static final String SEGREDO = "segredo-so-para-teste-ção";
+
+	/** Gerado pelo signCookieValue da better-call 1.4.6, a biblioteca que o Better Auth usa. */
+	private static final String COOKIE = "tokenDeTeste2.P%2BTfd8NXbJyLms5qarI%2B%2F62jf2OOuWfkrEn94aGTkHc%3D";
+
+	@Test
+	void devolveOTokenDeUmCookieAssinadoPeloNode() {
+		assertThat(CookieAssinado.token(SEGREDO, COOKIE)).contains("tokenDeTeste2");
+	}
+
+	@Test
+	void aceitaOValorJaDecodificadoSemTrocarMaisPorEspaco() {
+		var decodificado = "tokenDeTeste2.P+Tfd8NXbJyLms5qarI+/62jf2OOuWfkrEn94aGTkHc=";
+
+		assertThat(CookieAssinado.token(SEGREDO, decodificado)).contains("tokenDeTeste2");
+	}
+
+	@Test
+	void recusaSegredoErrado() {
+		assertThat(CookieAssinado.token("outro-segredo", COOKIE)).isEmpty();
+	}
+
+	@Test
+	void recusaCookieAlteradoOuMalFormado() {
+		var invalidos = new String[] { null, "", "sem-ponto", ".so-assinatura", "tokenDeTeste2.", "%zz",
+				COOKIE.replace("tokenDeTeste2", "tokenDeTeste3"), COOKIE.replace("P%2BTf", "Q%2BTf"),
+				COOKIE.replace("%3D", ""), COOKIE + "x" };
+
+		for (var cookie : invalidos) {
+			assertThat(CookieAssinado.token(SEGREDO, cookie)).as(String.valueOf(cookie)).isEmpty();
+		}
+	}
+
+}
