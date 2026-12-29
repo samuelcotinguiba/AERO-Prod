@@ -3,3 +3,4 @@ aero:
   auth-secret: segredo-de-teste-com-mais-de-32-caracteres
   # Fictícia: a mesma dos envelopes de referência do CofreTests.
   master-key: GpJMM1p0ezQdVJCCWLkLp+PRqOUpR5IrUopclWmmAEY=
+  master-key-anterior:
