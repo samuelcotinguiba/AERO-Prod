@@ -234,8 +234,9 @@ O backend **não lê o `DATABASE_URL` nem o `.env`**. Sem as três variáveis ab
    - Se o Node usa `DATABASE_CA_PATH` para conferir o certificado, troque por `?sslmode=verify-full&sslrootcert=<caminho completo do certificado>`.
    - No log, confira o endereço na linha `Database:`. Depois de `Started BackendApplication`, pare com Ctrl+C.
 
-3. Se a migração nova criou tabela, rode `npm run db:migrate` de novo para trancá-la na API REST.
-4. Feche o terminal (ou apague as variáveis), para o próximo `spring-boot:run` voltar ao banco local.
+3. Feche o terminal (ou apague as variáveis), para o próximo `spring-boot:run` voltar ao banco local.
+
+Tabela nova já fica trancada na API REST: o `afterMigrate.sql` roda ao fim de cada migração do Flyway.
 
 ## Convenções
 
