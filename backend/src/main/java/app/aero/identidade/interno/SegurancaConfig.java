@@ -1,4 +1,4 @@
-package app.aero.comum.web;
+package app.aero.identidade.interno;
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
