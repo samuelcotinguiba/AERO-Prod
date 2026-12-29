@@ -1,3 +1,5 @@
+(pre refactor)
+
 # Aero — monitor de infraestrutura multi-cloud
 
 Painel único para AWS, Azure, Cloudflare, Supabase, MongoDB Atlas, Render, Oracle Cloud e uptime HTTP, com alertas push no celular (PWA) e diagnóstico pelo Claude (ações só com aprovação).
@@ -48,3 +50,4 @@ Testes: `npx vitest run` · Typecheck: `npm run typecheck` · Telas sem banco: v
 5. Claude — MCP próprio (`aero-mcp`), só especialista em cloud, fontes oficiais obrigatórias, ações com aprovação ([spec](docs/claude-integration.md))
 6. Lançamento pessoal — deploy, backups, hardening
 7. Rumo a SaaS — organizações, billing, onboarding
+(pre refactor)
