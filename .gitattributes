@@ -1,0 +1,2 @@
+# Scripts de shell rodam no Linux e no bash: sempre LF, mesmo em checkout no Windows.
+*.sh text eol=lf
