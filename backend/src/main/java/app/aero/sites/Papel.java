@@ -15,6 +15,7 @@ import static app.aero.sites.Permissao.VER_QUADRO;
 import static app.aero.sites.Permissao.VER_SITE;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -46,6 +47,11 @@ public enum Papel {
 	@JsonValue
 	public String obterCodigo() {
 		return codigo;
+	}
+
+	/** O papel gravado no banco, cujo tipo só aceita estes códigos. */
+	public static Papel buscarPorCodigo(String codigo) {
+		return Arrays.stream(values()).filter(papel -> papel.codigo.equals(codigo)).findFirst().orElseThrow();
 	}
 
 	/** Só leitura: a lista do papel não muda em tempo de execução. */

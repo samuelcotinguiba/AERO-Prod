@@ -1,5 +1,8 @@
 package app.aero.sites;
 
+import java.util.Arrays;
+import java.util.Optional;
+
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /** O que se pode fazer num site. A ordem é a mesma do Node ({@code packages/permissions}). */
@@ -37,6 +40,11 @@ public enum Permissao {
 	@JsonValue
 	public String obterCodigo() {
 		return codigo;
+	}
+
+	/** Vazio se o código não existir. */
+	public static Optional<Permissao> buscarPorCodigo(String codigo) {
+		return Arrays.stream(values()).filter(permissao -> permissao.codigo.equals(codigo)).findFirst();
 	}
 
 }
