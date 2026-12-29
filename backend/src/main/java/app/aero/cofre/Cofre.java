@@ -49,11 +49,12 @@ public class Cofre {
 	/** O segredo vira JSON e é cifrado. O contexto é obrigatório: veja {@link ContextoDoSegredo}. */
 	public Envelope lacrar(Object segredo, String contexto) {
 		Objects.requireNonNull(contexto, "Informe o contexto do segredo");
+		var conteudo = escreverJson(segredo);
 		var bytes = new byte[BYTES_DA_CHAVE];
 		sorteio.nextBytes(bytes);
 		var chaveDoSegredo = new SecretKeySpec(bytes, "AES");
 		return new Envelope(2, cifrar(chavesMestras.getFirst(), bytes, contexto),
-				cifrar(chaveDoSegredo, JSON.writeValueAsBytes(segredo), contexto));
+				cifrar(chaveDoSegredo, conteudo, contexto));
 	}
 
 	/** O segredo do envelope. Falha se o contexto ou a chave não forem os de quando ele foi lacrado. */
@@ -130,6 +131,16 @@ public class Cofre {
 			cifra.updateAAD(contexto.getBytes(StandardCharsets.UTF_8));
 		}
 		return cifra;
+	}
+
+	private static byte[] escreverJson(Object segredo) {
+		try {
+			return JSON.writeValueAsBytes(segredo);
+		}
+		catch (JacksonException erro) {
+			// Sem a causa, como em lerJson: a mensagem do Jackson pode citar o valor.
+			throw new IllegalStateException("O segredo não pôde virar JSON");
+		}
 	}
 
 	private static <T> T lerJson(byte[] conteudo, Class<T> tipo) {

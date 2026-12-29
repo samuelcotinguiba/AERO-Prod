@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Chaves e segredos fictícios. Os envelopes em constante foram gerados pelo {@code packages/crypto} do Node. */
@@ -33,6 +34,23 @@ class CofreTests {
 			"mPX5SW2Oiz/UsLME.bHIT4YXCOxTeno5VSqlr8g==.QKqqG1jpSV53aQg0PiRY2gvF8rzlCZ1i");
 
 	private final Cofre cofre = new Cofre(List.of(CHAVE));
+
+	/** Envelopes de referência, lacrados pelo Node com outra chave fictícia e o contexto abaixo. */
+	private static final byte[] CHAVE_DE_REFERENCIA = Base64.getDecoder()
+		.decode("GpJMM1p0ezQdVJCCWLkLp+PRqOUpR5IrUopclWmmAEY=");
+
+	private static final String CONTEXTO_DE_REFERENCIA = "integration:org-teste:aws";
+
+	private static final Envelope REFERENCIA_V2 = new Envelope(2,
+			"LFScYvupJJmrMomg.sNQzA+UjG2OOMJLWpJlZhA==.jaC4tZermLU6pijlhlATPP6ywX8PDMkDL+1XxYv+4gM=",
+			"BGfmBtYZ7jqObD/6.50vAb4ngdUevTGmpdYFT1A==.i4PT+CThZ3YBIFqU1RyAgAbkeOlLPRujaUQ=");
+
+	/** O conteúdo é o texto JSON "texto-ficticio", com as aspas. */
+	private static final Envelope REFERENCIA_V1 = new Envelope(1,
+			"J5glgEswX6hot/R+.JZl7Il6NiDMDeVqhGe+KCQ==.xKnDy/1IgH74LMlbNQwK+A0USiJPeJsxQ+SD2XOLvSk=",
+			"IalgchnnGtKSWPDo.ZZbYyJkVw6vuthzX9znTKA==.xpgdnPIr2IU6aEpdl6GqMA==");
+
+	private final Cofre cofreDeReferencia = new Cofre(List.of(CHAVE_DE_REFERENCIA));
 
 	@Test
 	void deveAbrirEnvelopesDoNode() {
@@ -165,6 +183,74 @@ class CofreTests {
 		assertThatThrownBy(() -> cofre.abrir(envelope, CONTEXTO, Integer.class))
 			.isInstanceOf(IllegalStateException.class)
 			.hasMessageNotContaining("sk-nao-pode-vazar")
+			.hasNoCause();
+	}
+
+	@Test
+	void deveAbrirEnvelopesDeReferencia() {
+		assertThat(cofreDeReferencia.abrir(REFERENCIA_V2, CONTEXTO_DE_REFERENCIA, Map.class))
+			.isEqualTo(Map.of("token", "valor-ficticio"));
+		assertThat(cofreDeReferencia.abrir(REFERENCIA_V1, CONTEXTO_DE_REFERENCIA, JsonNode.class))
+			.hasToString("\"texto-ficticio\"");
+		assertThat(cofreDeReferencia.abrir(REFERENCIA_V1, CONTEXTO_DE_REFERENCIA, String.class))
+			.isEqualTo("texto-ficticio");
+	}
+
+	@Test
+	void deveRecusarReferenciaComChaveOuContextoErrado() {
+		for (var envelope : List.of(REFERENCIA_V2, REFERENCIA_V1)) {
+			recusarSemVazar(cofre, envelope, CONTEXTO_DE_REFERENCIA);
+		}
+		recusarSemVazar(cofreDeReferencia, REFERENCIA_V2, "integration:org-outra:aws");
+		// O v1 não é amarrado a contexto: abre com qualquer um, como no Node.
+		assertThat(cofreDeReferencia.abrir(REFERENCIA_V1, "integration:org-outra:aws", String.class))
+			.isEqualTo("texto-ficticio");
+	}
+
+	@Test
+	void deveRecusarReferenciaComQualquerParteAlterada() {
+		for (var envelope : List.of(REFERENCIA_V2, REFERENCIA_V1)) {
+			for (var parte = 0; parte < 3; parte++) {
+				recusarSemVazar(cofreDeReferencia,
+						new Envelope(envelope.v(), alterar(envelope.wrappedKey(), parte), envelope.data()),
+						CONTEXTO_DE_REFERENCIA);
+				recusarSemVazar(cofreDeReferencia,
+						new Envelope(envelope.v(), envelope.wrappedKey(), alterar(envelope.data(), parte)),
+						CONTEXTO_DE_REFERENCIA);
+			}
+		}
+	}
+
+	@Test
+	void deveRecusarReferenciaRebaixadaParaV1() {
+		var rebaixado = new Envelope(1, REFERENCIA_V2.wrappedKey(), REFERENCIA_V2.data());
+
+		recusarSemVazar(cofreDeReferencia, rebaixado, CONTEXTO_DE_REFERENCIA);
+	}
+
+	/** Um objeto que falha ao virar JSON não pode levar o próprio valor para a mensagem. */
+	@Test
+	void deveOmitirOSegredoAoFalharLacrando() {
+		assertThatThrownBy(() -> cofre.lacrar(new SegredoQuebrado("sk-nao-pode-vazar"), CONTEXTO))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageNotContaining("sk-nao-pode-vazar")
+			.hasNoCause();
+	}
+
+	record SegredoQuebrado(String token) {
+
+		@Override
+		public String token() {
+			throw new IllegalStateException("falhou com " + token);
+		}
+
+	}
+
+	private static void recusarSemVazar(Cofre quem, Envelope envelope, String contexto) {
+		assertThatThrownBy(() -> quem.abrir(envelope, contexto, String.class))
+			.isInstanceOf(IllegalStateException.class)
+			.hasMessageNotContaining("valor-ficticio")
+			.hasMessageNotContaining("texto-ficticio")
 			.hasNoCause();
 	}
 
