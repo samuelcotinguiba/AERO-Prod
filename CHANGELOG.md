@@ -2,6 +2,11 @@
 
 Organizado por etapa. Datas em 2026.
 
+## Funcionando no Windows · 28/12
+
+- **`npm run env:check` e `env:sync` agora funcionam no Windows.** Com as quebras de linha do Windows, eles não reconheciam nenhuma variável: diziam que estava tudo certo e não criavam o `.env`. O `npm run deploy:env` tinha o mesmo problema e também foi corrigido.
+- **Scripts `.sh` sempre com quebra de linha do Linux** (novo `.gitattributes`), para o `npm run db:backup` e o deploy não quebrarem no bash.
+
 ## Aero na rede local com um comando · 28/12
 
 - **`python3 app.py`** sobe web, API e worker e mostra o endereço para abrir no celular, no mesmo Wi-Fi.

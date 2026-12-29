@@ -16,7 +16,7 @@ const examplePath = `${root}.env.example`;
 const dupes = new Set();
 function parse(text, track = false) {
   const out = new Map();
-  for (const line of text.split("\n")) {
+  for (const line of text.split(/\r?\n/)) {
     const m = /^\s*([A-Z0-9_]+)\s*=(.*)$/.exec(line);
     if (!m) continue;
     if (track && out.has(m[1])) dupes.add(m[1]);
@@ -34,7 +34,7 @@ const extra = [...env.keys()].filter((k) => !example.has(k));
 if (process.argv[2] === "sync") {
   if (missing.length) {
     // Group the appended names under the same headings as the example, keeping its comments.
-    const lines = readFileSync(examplePath, "utf8").split("\n");
+    const lines = readFileSync(examplePath, "utf8").split(/\r?\n/);
     let block = [];
     const chunks = [];
     for (const line of lines) {

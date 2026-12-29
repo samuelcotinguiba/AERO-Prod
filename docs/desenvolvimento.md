@@ -139,6 +139,13 @@ cd apps/web
 NEXT_PUBLIC_DEMO=1 AUTH_OPTIONAL=1 npx next dev -p 3001
 ```
 
+No Windows (PowerShell):
+
+```powershell
+cd apps/web
+$env:NEXT_PUBLIC_DEMO="1"; $env:AUTH_OPTIONAL="1"; npx next dev -p 3001
+```
+
 - `AUTH_OPTIONAL=1` desliga o bloqueio de login (**só fora de produção**). Sem ela, o login é obrigatório em toda tela, menos entrar, criar conta, recuperar/redefinir senha e convite (`apps/web/lib/safe-next.ts`); o `proxy.ts` confirma a sessão com a API.
 - `NEXT_PUBLIC_DEMO=1` faz o front usar dados de exemplo (`apps/web/lib/api.ts`, `apps/web/lib/access.ts`).
 - Na Visão geral aparece o seletor **"ver como"**: você (dono), João (operador da Loja, + custos) e Ana (observadora do Blog) — para conferir o filtro por permissão.

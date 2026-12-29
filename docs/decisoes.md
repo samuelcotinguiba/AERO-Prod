@@ -38,6 +38,7 @@ Formato: decisão · por quê · alternativa descartada. Datas em 2026.
 
 | Data | Decisão | Por quê | Descartado |
 |---|---|---|---|
+| 28/12 | Arquivos `.sh` com **LF fixo** (`.gitattributes`); os scripts que leem o `.env` aceitam CRLF | o Git no Windows converte para CRLF, que quebra o bash e a leitura linha a linha | exigir que cada um mude o `core.autocrlf` |
 | 25/11 | TypeScript ponta a ponta (Next.js + Fastify + BullMQ) | coleta de APIs é I/O; um idioma só; SDKs bons | backend em Python |
 | 26/11 | Desenvolvimento no **Docker local**, dados reais no Supabase; consultas independentes sempre em paralelo | do Brasil até o Supabase em us-east-1 cada consulta leva ~220 ms; em produção o servidor fica ao lado do banco | programar direto no Supabase; mudar o Supabase para São Paulo |
 | 26/11 | Sessão em **cache de 5 min** (cookie assinado do Better Auth) | com o banco longe, cada pedido gastava ~1 s só para confirmar o login | consultar o banco a cada pedido |

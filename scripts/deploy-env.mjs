@@ -23,7 +23,7 @@ const T = process.env.DEPLOY_ENV_TEST_DIR;
 const parse = (path) => {
   const out = new Map();
   if (!existsSync(path)) return out;
-  for (const line of readFileSync(path, "utf8").split("\n")) {
+  for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
     const m = /^\s*([A-Z0-9_]+)\s*=(.*)$/.exec(line);
     if (m) out.set(m[1], m[2].trim());
   }
