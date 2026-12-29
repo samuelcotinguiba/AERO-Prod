@@ -1,3 +1,16 @@
 spring:
   application:
     name: backend
+  datasource:
+    url: jdbc:postgresql://localhost:5433/aero
+    username: aero
+    password: aero
+  threads:
+    virtual:
+      enabled: true
+  flyway:
+    baseline-on-migrate: true
+    baseline-version: "0024"
+
+server:
+  port: 4100
