@@ -2,6 +2,12 @@
 
 Organizado por etapa. Datas em 2026.
 
+## Imagem do backend Java e trava do Supabase · 29/12
+
+- **Imagem Docker do backend** (`deploy/Dockerfile.backend`): monta o `.jar` com o Java 25 e roda sem usuário root, com o Java limitado a 75% da memória do contêiner. O endereço e a senha do banco de produção vêm de fora, pelas variáveis `SPRING_DATASOURCE_*`. **Ainda não entra no deploy:** o `deploy/app/compose.yml` não tem o serviço.
+- **O Flyway tranca a API pública do Supabase** ao fim de cada migração (`afterMigrate.sql`), mesmo quando não há migração nova. Em banco sem o papel `anon`, como o local, não faz nada.
+- **O Node continua trancando também** (`npm run db:migrate`), enquanto estiver em uso.
+
 ## Verificação automática no GitHub (CI) · 29/12
 
 - **Todo PR e todo push na `main` são conferidos sozinhos** (`.github/workflows/ci.yml`), em dois trabalhos separados:
