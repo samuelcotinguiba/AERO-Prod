@@ -17,6 +17,14 @@ class CookieAssinadoTests {
 	}
 
 	@Test
+	void devolveOTokenComSegredoFicticioLongo() {
+		var cookie = "tokenDeTeste003.caZ47paTmACAbV%2BbjTOMbhRo0y%2FWDTe3S2EjmXUFnRE%3D";
+
+		assertThat(CookieAssinado.token("segredo-de-teste-com-mais-de-32-caracteres", cookie))
+				.contains("tokenDeTeste003");
+	}
+
+	@Test
 	void aceitaOValorJaDecodificadoSemTrocarMaisPorEspaco() {
 		var decodificado = "tokenDeTeste2.P+Tfd8NXbJyLms5qarI+/62jf2OOuWfkrEn94aGTkHc=";
 
