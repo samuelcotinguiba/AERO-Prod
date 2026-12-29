@@ -33,7 +33,7 @@ class FiltroDeSessao extends OncePerRequestFilter {
 	@Override
 	protected void doFilterInternal(HttpServletRequest pedido, HttpServletResponse resposta, FilterChain cadeia)
 			throws ServletException, IOException {
-		cookie(pedido).flatMap(sessoes::pessoa).ifPresent(pessoa -> {
+		lerCookie(pedido).flatMap(sessoes::buscarPessoa).ifPresent(pessoa -> {
 			var contexto = SecurityContextHolder.createEmptyContext();
 			// Pré-autenticado: quem conferiu a senha foi o Better Auth, no login. Sem senha e sem papéis.
 			contexto.setAuthentication(new PreAuthenticatedAuthenticationToken(pessoa, null, List.of()));
@@ -43,7 +43,7 @@ class FiltroDeSessao extends OncePerRequestFilter {
 	}
 
 	/** O primeiro nome presente decide: com o __Secure-, o outro é ignorado, mesmo que o primeiro não valha. */
-	private static Optional<String> cookie(HttpServletRequest pedido) {
+	private static Optional<String> lerCookie(HttpServletRequest pedido) {
 		Cookie[] cookies = pedido.getCookies();
 		if (cookies == null) {
 			return Optional.empty();

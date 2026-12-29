@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RestController;
 class SaudeController {
 
 	@GetMapping("/health")
-	Map<String, Boolean> health() {
+	Map<String, Boolean> verificarSaude() {
 		return Map.of("ok", true);
 	}
 

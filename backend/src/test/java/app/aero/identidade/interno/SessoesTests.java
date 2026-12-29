@@ -36,34 +36,34 @@ class SessoesTests {
 	}
 
 	@Test
-	void devolveAPessoaDeUmaSessaoValida() {
+	void deveDevolverPessoaDaSessao() {
 		criarSessao("tokenDeTeste003", "1 hour");
 
-		assertThat(sessoes.pessoa(COOKIE))
+		assertThat(sessoes.buscarPessoa(COOKIE))
 				.contains(new Pessoa("pessoa-1", "Maria Teste", "maria@exemplo.test", true));
 	}
 
 	@Test
-	void vazioSeASessaoVenceu() {
+	void deveIgnorarSessaoVencida() {
 		criarSessao("tokenDeTeste003", "-1 second");
 
-		assertThat(sessoes.pessoa(COOKIE)).isEmpty();
+		assertThat(sessoes.buscarPessoa(COOKIE)).isEmpty();
 	}
 
 	@Test
-	void vazioSeOTokenNaoTemSessao() {
+	void deveIgnorarTokenSemSessao() {
 		criarSessao("outro-token", "1 hour");
 
-		assertThat(sessoes.pessoa(COOKIE)).isEmpty();
+		assertThat(sessoes.buscarPessoa(COOKIE)).isEmpty();
 	}
 
 	@Test
-	void vazioSeAAssinaturaNaoConfereMesmoComSessaoNoBanco() {
+	void deveRecusarAssinaturaInvalida() {
 		criarSessao("tokenDeTeste003", "1 hour");
 
-		assertThat(sessoes.pessoa("tokenDeTeste003.assinatura-falsa")).isEmpty();
-		assertThat(sessoes.pessoa("tokenDeTeste003")).isEmpty();
-		assertThat(sessoes.pessoa(null)).isEmpty();
+		assertThat(sessoes.buscarPessoa("tokenDeTeste003.assinatura-falsa")).isEmpty();
+		assertThat(sessoes.buscarPessoa("tokenDeTeste003")).isEmpty();
+		assertThat(sessoes.buscarPessoa(null)).isEmpty();
 	}
 
 	private void criarSessao(String token, String validade) {

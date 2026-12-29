@@ -43,12 +43,12 @@ class FiltroDeSessaoTests {
 	static class QuemSouEu {
 
 		@GetMapping("/teste/quem-sou-eu")
-		Pessoa quemSouEu(@AuthenticationPrincipal Pessoa pessoa) {
+		Pessoa devolverPessoa(@AuthenticationPrincipal Pessoa pessoa) {
 			return pessoa;
 		}
 
 		@GetMapping("/teste/autenticacao")
-		String autenticacao(Authentication autenticacao) {
+		String descreverAutenticacao(Authentication autenticacao) {
 			return autenticacao.getClass().getSimpleName() + " " + autenticacao.getCredentials() + " "
 					+ autenticacao.getAuthorities();
 		}
@@ -80,7 +80,7 @@ class FiltroDeSessaoTests {
 	}
 
 	@Test
-	void autenticaPelosDoisNomesDeCookie() throws Exception {
+	void deveAutenticarComCadaNomeDeCookie() throws Exception {
 		for (String cookie : new String[] { COMUM + VALIDO, SEGURO + VALIDO }) {
 			var resposta = chamar(cookie);
 
@@ -93,13 +93,13 @@ class FiltroDeSessaoTests {
 	}
 
 	@Test
-	void autenticaSemSenhaNemPapeis() throws Exception {
+	void deveAutenticarSemSenhaNemPapeis() throws Exception {
 		assertThat(chamar("/teste/autenticacao", COMUM + VALIDO).body())
 				.isEqualTo("PreAuthenticatedAuthenticationToken null []");
 	}
 
 	@Test
-	void cookieVencidoResponde401() throws Exception {
+	void deveRecusarCookieVencido() throws Exception {
 		jdbc.sql("update session set expires_at = now() - interval '1 second' where id = 'sessao-filtro'").update();
 
 		for (String cookie : new String[] { COMUM + VALIDO, SEGURO + VALIDO }) {
@@ -108,13 +108,13 @@ class FiltroDeSessaoTests {
 	}
 
 	@Test
-	void oCookieSecureTemPrioridadeEmQualquerOrdem() throws Exception {
+	void devePriorizarCookieSecure() throws Exception {
 		assertThat(chamar(COMUM + FALSO + "; " + SEGURO + VALIDO).statusCode()).isEqualTo(200);
 		assertThat(chamar(COMUM + VALIDO + "; " + SEGURO + FALSO).statusCode()).isEqualTo(401);
 	}
 
 	@Test
-	void semCookieValidoResponde401MesmoDepoisDeUmPedidoAutenticado() throws Exception {
+	void deveResponder401SemCookieValido() throws Exception {
 		assertThat(chamar(COMUM + VALIDO).statusCode()).isEqualTo(200);
 
 		var alterado = VALIDO.replace("tokenDeTeste003", "tokenDeTeste004");

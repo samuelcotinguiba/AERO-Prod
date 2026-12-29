@@ -21,12 +21,12 @@ class Sessoes {
 	}
 
 	/** A pessoa dona do cookie, ou vazio se ele for inválido ou a sessão não existir ou tiver vencido. */
-	Optional<Pessoa> pessoa(String cookie) {
+	Optional<Pessoa> buscarPessoa(String cookie) {
 		// Só chega ao banco um token com a assinatura conferida.
-		return CookieAssinado.token(segredo.valor(), cookie).flatMap(this::porToken);
+		return CookieAssinado.extrairToken(segredo.obterValor(), cookie).flatMap(this::buscarPorToken);
 	}
 
-	private Optional<Pessoa> porToken(String token) {
+	private Optional<Pessoa> buscarPorToken(String token) {
 		return jdbc.sql("""
 				select u.id, u.name as nome, u.email, u.email_verified as email_confirmado
 				from session s

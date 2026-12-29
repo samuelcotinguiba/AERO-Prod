@@ -7,7 +7,7 @@ import org.springframework.modulith.core.ApplicationModules;
 class ModulosTests {
 
 	@Test
-	void respeitaAsFronteiras() {
+	void deveRespeitarFronteiras() {
 		ApplicationModules modules = ApplicationModules.of(BackendApplication.class);
 		modules.forEach(System.out::println);
 		modules.verify();

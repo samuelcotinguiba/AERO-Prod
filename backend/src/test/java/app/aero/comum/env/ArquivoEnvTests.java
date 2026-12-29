@@ -22,7 +22,7 @@ class ArquivoEnvTests {
 
 	/** O esperado é o que o parseEnv do Node 26 devolve para o mesmo arquivo. */
 	@Test
-	void leComoONode() throws Exception {
+	void deveLerComoNode() throws Exception {
 		var fonte = (MapPropertySource) new ArquivoEnv().load("exemplo", new ClassPathResource("exemplo-env.txt"))
 				.getFirst();
 
@@ -44,7 +44,7 @@ class ArquivoEnvTests {
 	}
 
 	@Test
-	void oSpringUsaEsseLeitorEmArquivosEnv(@TempDir Path pasta) throws Exception {
+	void deveLerArquivoEnv(@TempDir Path pasta) throws Exception {
 		var arquivo = Files.writeString(pasta.resolve("exemplo.env"), "SEGREDO_DE_EXEMPLO=\"entre-aspas\"\r\n");
 
 		try (var contexto = new SpringApplicationBuilder(SemNada.class).web(WebApplicationType.NONE)

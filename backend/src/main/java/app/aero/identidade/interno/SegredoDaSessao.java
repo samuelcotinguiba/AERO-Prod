@@ -17,7 +17,7 @@ class SegredoDaSessao {
 		this.valor = valor;
 	}
 
-	String valor() {
+	String obterValor() {
 		return valor;
 	}
 

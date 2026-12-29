@@ -20,7 +20,7 @@ final class CookieAssinado {
 	}
 
 	/** O token, ou vazio se o cookie for inválido. */
-	static Optional<String> token(String segredo, String cookie) {
+	static Optional<String> extrairToken(String segredo, String cookie) {
 		if (cookie == null) {
 			return Optional.empty();
 		}
@@ -38,12 +38,12 @@ final class CookieAssinado {
 		}
 		String token = valor.substring(0, ponto);
 		byte[] recebida = valor.substring(ponto + 1).getBytes(UTF_8);
-		byte[] esperada = Base64.getEncoder().encode(hmac(segredo, token));
+		byte[] esperada = Base64.getEncoder().encode(calcularHmac(segredo, token));
 		// isEqual compara em tempo constante: a demora não revela quanto da assinatura acertou.
 		return MessageDigest.isEqual(esperada, recebida) ? Optional.of(token) : Optional.empty();
 	}
 
-	private static byte[] hmac(String segredo, String token) {
+	private static byte[] calcularHmac(String segredo, String token) {
 		try {
 			Mac mac = Mac.getInstance(ALGORITMO);
 			mac.init(new SecretKeySpec(segredo.getBytes(UTF_8), ALGORITMO));
