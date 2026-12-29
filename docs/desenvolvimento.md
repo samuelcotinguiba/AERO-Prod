@@ -12,7 +12,7 @@
 cp .env.example .env          # preencha MASTER_KEY e BETTER_AUTH_SECRET (comandos no próprio arquivo)
 npm install
 npm run db:up                 # sobe Postgres/Timescale e Redis
-npm run db:migrate            # aplica as migrations
+npm run db:migrate            # aplica as migrações 0000–0024 (as novas: ver Migrações)
 npm run dev                   # web :3000 · api :4000 · worker
 ```
 
@@ -177,11 +177,15 @@ cd apps/web && npx next build  # build de produção do front
 
 ## Migrações
 
-Ficam em `packages/db/migrations`. Para criar uma nova depois de mudar o schema:
+As novas são do **Flyway**, em `backend/src/main/resources/db/migration`, a partir de `V0025__descricao_curta.sql`.
 
-```bash
-cd packages/db && npx drizzle-kit generate --name=descricao_curta
-```
+- **Não crie mais migrações pelo Drizzle** (não rode `drizzle-kit generate`). Se o Node precisar da tabela ou coluna, ajuste à mão o schema em `packages/db/src/schema/`.
+- **Não edite um arquivo que o Flyway já aplicou:** ele confere o conteúdo e o backend não sobe. Para corrigir, crie a próxima.
+- **Quem aplica é o backend Java**, ao subir (`./mvnw spring-boot:run` em `backend/`, com Java 25). O `npm run db:migrate` só aplica as antigas, de `packages/db/migrations`.
+- **Em banco novo, a ordem importa:** primeiro `npm run db:migrate`, depois o backend. Ao contrário, o `db:migrate` falha porque as tabelas já existem.
+- **No Supabase:** depois de o backend aplicar uma migração que cria tabela, rode `npm run db:migrate` de novo para trancá-la na API REST.
+
+As antigas (0000 a 0024) foram copiadas para o Flyway. As primeiras:
 
 | # | Conteúdo |
 |---|---|

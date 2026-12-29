@@ -22,7 +22,7 @@ Leia antes de mexer: `README.md`, `docs/README.md`, `docs/arquitetura.md`, `docs
 
 ```bash
 npm run db:up        # Docker: Postgres/Timescale na porta 5433 (a 5432 é de um Postgres local), Redis 6379
-npm run db:migrate   # migrations + agregado metrics_5m
+npm run db:migrate   # migrações 0000–0024; as novas são do Flyway (backend/)
 npm run db:seed      # sites/pessoas/quadros de teste na conta teste@aero.local
 npm run dev          # web :3000 · api :4000 · worker
 npm run deploy:env   # gera os .env das VMs da Oracle (pergunta o que é novo, não mostra valores)
@@ -40,7 +40,7 @@ Conta de teste: `teste@aero.local` / `Teste-Aero-123!` (João, Ana e Bruno do se
 
 - **Permissões por site** sempre checadas no servidor com `@aero/permissions` (`guard(...)` nas rotas). A UI só esconde; quem barra é a API.
 - **Consultas ao banco:** as independentes vão juntas em `Promise.all`, nunca uma atrás da outra. Com o banco na internet cada rodada custa ~200 ms. `accessFor` já traz `organizationId`; não busque o site de novo.
-- **Migrações** novas em `packages/db/migrations/NNNN_nome.sql` + schema Drizzle em `packages/db/src/schema/`.
+- **Migrações** novas só no Flyway: `backend/src/main/resources/db/migration/V0025__nome.sql` em diante. Nada novo pelo Drizzle (não rode `drizzle-kit generate`); se o Node precisar da mudança, ajuste à mão o schema em `packages/db/src/schema/`. Não edite um arquivo que o Flyway já aplicou. Como rodar: `docs/desenvolvimento.md#migrações`.
 - **Testes** com Vitest ao lado do código (`*.test.ts`). Toda regra de negócio nova ganha teste.
 - **Design system "Arctic Terminal"** (`docs/design-system.md`): Mint = sistema vivo, **Ember `#FF784F` = precisa de você** (incidentes, Aprovar, foco), âmbar = atenção. Superfícies de vidro, bolhas, transição "pilha de vidro". Sem cores fora da paleta. Funciona no celular (390 px) e no desktop.
 - Dados de exemplo da Visão geral ficam em `apps/web/lib/mock.ts`, ligados aos sites pelo slug (`loja`, `blog`, `saas`) até cada conector virar real.
