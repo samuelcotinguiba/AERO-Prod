@@ -24,3 +24,7 @@ aero:
   auth-secret: ${BETTER_AUTH_SECRET}
   # Leituras por minuto e por cliente, com a mesma variável do Node. Escritas são sempre 60.
   limite-de-leituras: ${RATE_LIMIT_API_PER_MIN:300}
+  # A mesma do Node. Sem valor padrão de propósito: cifrar com uma chave conhecida não protege nada.
+  master-key: ${MASTER_KEY}
+  # Só durante a troca de chave: a antiga continua abrindo o que já foi gravado.
+  master-key-anterior: ${MASTER_KEY_PREVIOUS:}
