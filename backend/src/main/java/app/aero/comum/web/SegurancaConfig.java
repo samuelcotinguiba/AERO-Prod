@@ -1,0 +1,34 @@
+package app.aero.comum.web;
+
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.SecurityFilterChain;
+
+@Configuration(proxyBeanMethods = false)
+class SegurancaConfig {
+
+	@Bean
+	SecurityFilterChain seguranca(HttpSecurity http) throws Exception {
+		return http
+				.authorizeHttpRequests(rotas -> rotas
+						.requestMatchers("/health").permitAll()
+						.anyRequest().authenticated())
+				.sessionManagement(sessao -> sessao.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+				// Sem isso, uma escrita sem login responderia 403 em vez de 401.
+				.csrf(csrf -> csrf.disable())
+				.logout(logout -> logout.disable())
+				.requestCache(cache -> cache.disable())
+				.exceptionHandling(erros -> erros.authenticationEntryPoint((pedido, resposta, erro) -> {
+					resposta.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+					resposta.setContentType(MediaType.APPLICATION_JSON_VALUE);
+					resposta.getWriter().write("{\"error\":\"UNAUTHORIZED\"}");
+				}))
+				.build();
+	}
+
+}
