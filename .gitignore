@@ -10,6 +10,10 @@ dist
 *.log
 .DS_Store
 
+# Editor e saídas geradas na raiz
+.idea/
+/build/
+
 # Certificados e credenciais (nunca versionar), também fora dessa pasta
 *.pem
 *.key
