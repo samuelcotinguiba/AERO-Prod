@@ -76,6 +76,24 @@ class AcessoControllerTests {
 					"permissions":["site.view","metrics.view","incidents.view","notifications.receive",
 						"incidents.comment","activity.view"]}]}
 				""", resposta.body(), true);
+		// Sem valor, o campo vai como null em vez de sumir.
+		assertThat(resposta.body()).contains("\"url\":null");
+	}
+
+	@Test
+	void deveDevolverUrlEDonaDaOrganizacao() throws Exception {
+		jdbc.sql("""
+				insert into member (id, organization_id, user_id, role)
+				values ('membro-rota', 'org-rota', 'pessoa-rota', 'owner')
+				""").update();
+		jdbc.sql("""
+				insert into sites (organization_id, name, slug, url)
+				values ('org-rota', 'Blog', 'blog', 'https://blog.exemplo.test')
+				""").update();
+
+		JSONAssert.assertEquals("""
+				{"sites":[{"url":"https://blog.exemplo.test","isOrgOwner":true}]}
+				""", chamar(COOKIE).body(), false);
 	}
 
 	@Test
