@@ -191,3 +191,7 @@ Formato: decisão · por quê · alternativa descartada. Datas em 2026.
 | 28/12 | Redis guarda só as últimas 1.000 tarefas de cada fila | o contêiner tem 256 MB e não descarta nada sozinho | guardar tudo |
 | 28/12 | Custos em moedas diferentes aparecem separados | somar real com dólar dá um número falso | converter pelo câmbio |
 | 29/12 | Backend Java sem `spring-modulith-starter-jdbc` (registro de eventos no banco) | o projeto terá a própria fila | guardar os eventos com o Spring Modulith |
+| 29/12 | CI no GitHub Actions, em PR e push na `main`, com dois trabalhos independentes: backend (`mvnw verify`) e Node (typecheck e testes) | durante o refactor os dois convivem, e a falha de um não esconde o resultado do outro | um trabalho só; rodar em todo push de qualquer branch |
+| 29/12 | CI com Java 25 (Temurin) e Node 26 | são as versões do `pom.xml` e da imagem de produção (`deploy/Dockerfile`) | a versão mínima do Node (22) |
+| 29/12 | Banco dos testes do backend pelo Testcontainers, sem serviço de Postgres no CI e sem segredos | o mesmo comando roda igual no computador e no CI | serviço de Postgres no workflow |
+| 29/12 | Actions fixadas pelo SHA completo do commit | uma tag pode ser movida e passar a rodar outro código no CI | usar a tag (`@v7`) |
