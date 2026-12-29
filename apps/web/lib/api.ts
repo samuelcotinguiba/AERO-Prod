@@ -164,12 +164,14 @@ async function demo<T>(path: string, init?: RequestInit & { json?: unknown }): P
   if (path === "/api/me/push" && method === "GET") return { publicKey: null, devices: 0 } satisfies PushInfo as T;
   if (path === "/api/me/ai" && method === "GET")
     return {
+      mode: null,
       settings: { model: "claude-opus-5-5", effort: "medium", webSearch: true, maxSearches: 2, autoDiagnose: "off", monthlyBudgetUsd: 5 },
       key: { saved: false, hint: null, savedAt: null },
       month: { spentUsd: 0, calls: 0 },
       criticalLast30d: 4,
       canAsk: true,
       sites: 3,
+      subscription: { tokens: 0, lastUsedAt: null, lastClient: null, diagnosesThisMonth: 0 },
     } satisfies AiInfo as T;
   if (path === "/api/me/ai/key" && method === "PUT") return { saved: true, hint: "sk-ant-…demo", savedAt: new Date().toISOString() } as T;
   if (path.startsWith("/api/me/ai")) return { ok: true } as T;
@@ -260,13 +262,20 @@ export function relativeTime(iso: string): string {
 
 /* ───────────── alerts & push ───────────── */
 /** Conta → Claude (GET /api/me/ai). The key itself never comes back, only its last 4 characters. */
+/** How a person uses Claude in Aero (Conta → Claude): only the plan, only an API key, or both. */
+export type AiMode = "subscription" | "api" | "both";
+
 export interface AiInfo {
+  /** Null until the person chooses. */
+  mode: AiMode | null;
   settings: { model: string; effort: "low" | "medium" | "high"; webSearch: boolean; maxSearches: number; autoDiagnose: "off" | "critical"; monthlyBudgetUsd: number };
   key: { saved: boolean; hint: string | null; savedAt: string | null };
   month: { spentUsd: number; calls: number };
   criticalLast30d: number;
   canAsk: boolean;
   sites: number;
+  /** Claude Code/Desktop on the person's plan: live tokens, last use, diagnoses saved this month. */
+  subscription: { tokens: number; lastUsedAt: string | null; lastClient: string | null; diagnosesThisMonth: number };
 }
 
 /** Conta → Google Agenda (GET /api/me/calendar). Only the "Aero" calendar is ever touched. */

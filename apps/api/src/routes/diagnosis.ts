@@ -8,10 +8,11 @@
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { budgetState } from "@aero/ai";
+import { budgetState, usesApi } from "@aero/ai";
 import { schema, type Db } from "@aero/db";
 import type { Auth } from "../auth";
 import { sessionHelpers } from "../session";
+import { incidentActions } from "./actions";
 import { accessFor } from "./me";
 
 const { aiDiagnoses, aiSettings, aiUsage, incidents, user } = schema;
@@ -23,8 +24,8 @@ export function diagnosisOut(row: Row, meId: string, requester: string | null) {
   return {
     id: row.id,
     status: row.status as "queued" | "running" | "done" | "failed",
-    /** manual | auto (Parte 6b: queued by the worker for a critical incident). */
-    kind: row.kind as "manual" | "auto",
+    /** manual | auto (Parte 6b: queued by the worker) | mcp (made in Claude Code/Desktop on the subscription). */
+    kind: row.kind as "manual" | "auto" | "mcp",
     result: row.status === "done" ? row.result : null,
     error: row.status === "failed" ? row.error : null,
     model: row.model,
@@ -38,8 +39,10 @@ export function diagnosisOut(row: Row, meId: string, requester: string | null) {
 export type DiagnosisOut = ReturnType<typeof diagnosisOut>;
 
 /** Why this person can't ask now (pt-BR), or null when they can. */
-export function blockReason(p: { canAsk: boolean; hasKey: boolean; spentUsd: number; budgetUsd: number; live: boolean }): { status: number; code: string; message: string } | null {
+export function blockReason(p: { canAsk: boolean; mode?: string | null; hasKey: boolean; spentUsd: number; budgetUsd: number; live: boolean }): { status: number; code: string; message: string } | null {
   if (!p.canAsk) return { status: 403, code: "FORBIDDEN", message: "Você não pode pedir diagnóstico neste site." };
+  if (!usesApi(p.mode))
+    return { status: 409, code: "SUBSCRIPTION_ONLY", message: "Você escolheu usar o Claude só pela assinatura. Diagnostique pelo Claude Code ou mude em Conta → Claude." };
   if (!p.hasKey) return { status: 409, code: "NO_KEY", message: "Cadastre a sua chave do Claude em Conta → Claude." };
   if (budgetState(p.spentUsd, p.budgetUsd) === "over") return { status: 409, code: "OVER_BUDGET", message: "Você chegou ao seu teto mensal do Claude." };
   if (p.live) return { status: 409, code: "RUNNING", message: "Já há um diagnóstico deste incidente em andamento." };
@@ -75,8 +78,9 @@ export function registerDiagnosisRoutes(app: FastifyInstance, db: Db, auth: Auth
     if (!u) return;
     const found = await load(u.id, request.params.id);
     if (!found) return reply.status(404).send({ error: "NOT_FOUND" });
-    const row = await latestDiagnosis(db, found.inc.id);
-    return { diagnosis: row ? diagnosisOut(row.d, u.id, row.name) : null };
+    // Actions come along: the page polls this while a diagnosis or an approved action is in progress.
+    const [row, actions] = await Promise.all([latestDiagnosis(db, found.inc.id), incidentActions(db, found.inc.id)]);
+    return { diagnosis: row ? diagnosisOut(row.d, u.id, row.name) : null, actions };
   });
 
   app.post<{ Params: { id: string } }>("/api/me/incidents/:id/diagnose", async (request, reply) => {
@@ -86,7 +90,7 @@ export function registerDiagnosisRoutes(app: FastifyInstance, db: Db, auth: Auth
     if (!found) return reply.status(404).send({ error: "NOT_FOUND" });
     const { inc, access } = found;
     const [[settings], [month], [live]] = await Promise.all([
-      db.select({ hasKey: sql<boolean>`${aiSettings.apiKey} is not null`, budget: aiSettings.monthlyBudgetUsd }).from(aiSettings).where(eq(aiSettings.userId, u.id)),
+      db.select({ mode: aiSettings.mode, hasKey: sql<boolean>`${aiSettings.apiKey} is not null`, budget: aiSettings.monthlyBudgetUsd }).from(aiSettings).where(eq(aiSettings.userId, u.id)),
       db
         .select({ spent: sql<number>`coalesce(sum(${aiUsage.costUsd}), 0)::float` })
         .from(aiUsage)
@@ -96,7 +100,7 @@ export function registerDiagnosisRoutes(app: FastifyInstance, db: Db, auth: Auth
         .from(aiDiagnoses)
         .where(and(eq(aiDiagnoses.incidentId, inc.id), sql`${aiDiagnoses.status} in ('queued', 'running')`)),
     ]);
-    const blocked = blockReason({ canAsk: access.permissions.includes("claude.ask"), hasKey: !!settings?.hasKey, spentUsd: month?.spent ?? 0, budgetUsd: settings?.budget ?? 5, live: !!live });
+    const blocked = blockReason({ canAsk: access.permissions.includes("claude.ask"), mode: settings?.mode, hasKey: !!settings?.hasKey, spentUsd: month?.spent ?? 0, budgetUsd: settings?.budget ?? 5, live: !!live });
     if (blocked) return reply.status(blocked.status).send({ error: blocked.code, message: blocked.message });
     // The unique partial index settles a double click between the check above and this insert.
     const [row] = await db

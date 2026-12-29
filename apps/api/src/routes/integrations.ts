@@ -1,5 +1,5 @@
 /**
- * Cloud integrations (AWS, Cloudflare, Supabase), read-only.
+ * Cloud integrations (every provider in @aero/connectors/cloud), read-only.
  *
  * An integration belongs to the organization and remembers the site it was connected from.
  * Who manages it: integrations.manage on that site, or the organization owner (any site).
@@ -10,8 +10,9 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { schema, type Db } from "@aero/db";
-import { ConnectorError, POLL_INTERVALS, cloudConnector, isCloudProvider, safeErrorText, type CloudProviderId, type CostSummary, type SyncResult, type SyncUsage } from "@aero/connectors/cloud";
+import { CLOUD_PROVIDER_IDS, ConnectorError, POLL_INTERVALS, cloudConnector, isCloudProvider, safeErrorText, type CloudProviderId, type CostSummary, type SyncResult, type SyncUsage } from "@aero/connectors/cloud";
 import { worstOf, type HealthStatus } from "@aero/connectors";
+import { ActionError, actionsOfProvider, hasActions, isActionId, parseActionCredentials, verifyActionCredentials, type ActionProvider } from "@aero/connectors/actions";
 import { encryptSecret, loadMasterKeys, secretContext } from "@aero/crypto";
 import type { Permission } from "@aero/permissions";
 import type { Auth } from "../auth";
@@ -21,7 +22,7 @@ import { sessionHelpers } from "../session";
 import { accessFor, type SiteAccess } from "./me";
 
 const { integrations, resources, siteResources, activityLog } = schema;
-const CLOUD: CloudProviderId[] = ["aws", "cloudflare", "supabase", "render", "oracle"];
+const CLOUD = CLOUD_PROVIDER_IDS;
 export const MAX_INTEGRATIONS_PER_ORG = 20;
 
 let masterKeys: Buffer[] | null = null;
@@ -37,9 +38,13 @@ interface Meta {
   warnings?: string[];
   failing?: boolean;
   usage?: SyncUsage;
+  /** Parte 6c: actions Claude may propose for this integration (needs action_credentials too). */
+  allowedActions?: string[];
+  /** Label of the write credential ("Render · Samuel"), never the secret. */
+  actionAccount?: string;
 }
 
-const providerBody = z.object({ provider: z.enum(["aws", "cloudflare", "supabase", "render", "oracle"]), credentials: z.record(z.string(), z.unknown()) });
+const providerBody = z.object({ provider: z.enum(CLOUD_PROVIDER_IDS), credentials: z.record(z.string(), z.unknown()) });
 const connectBody = providerBody.extend({
   name: z.string().trim().max(60, "Nome muito longo (até 60 caracteres).").optional(),
   /** "all" = link everything now and anything found later; a list = only these (by provider id). */
@@ -56,6 +61,8 @@ const patchBody = z.object({
     .optional(),
 });
 const linksBody = z.object({ resourceIds: z.array(z.string().uuid()).max(1000) });
+/** Parte 6c: write credential (optional when only switching actions) + which actions are on. */
+const actionsBody = z.object({ credentials: z.record(z.string(), z.unknown()).optional(), allowed: z.array(z.string().max(60)).max(20) });
 
 /** May this person change this integration (keys, links, removal) from this site? */
 export function canManageIntegration(access: Pick<SiteAccess, "siteId" | "organizationId" | "isOrgOwner" | "permissions">, integ: Pick<Integration, "organizationId" | "siteId">): boolean {
@@ -162,6 +169,11 @@ export function registerIntegrationRoutes(app: FastifyInstance, db: Db, auth: Au
             autoLink: meta.autoLink !== false,
             manageable: manage,
             connectedHere: integ.siteId === access.siteId,
+            // Parte 6c, managers only: whether a write credential is saved and which actions are on.
+            actions:
+              manage && hasActions(integ.provider)
+                ? { configured: !!integ.actionCredentials, account: integ.actionCredentials ? (meta.actionAccount ?? null) : null, allowed: integ.actionCredentials ? (meta.allowedActions ?? []) : [] }
+                : null,
             cost: access.permissions.includes("costs.view") ? (meta.cost ?? null) : null,
             resources: shown
               .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name, "pt-BR"))
@@ -336,6 +348,64 @@ export function registerIntegrationRoutes(app: FastifyInstance, db: Db, auth: Au
     return reply.status(204).send();
   });
 
+  /**
+   * Parte 6c: the separate WRITE credential for approved Claude actions, and which actions are on.
+   * A new credential is proven first without changing anything (Render lists owners, Cloudflare verifies the
+   * token, Oracle reads the tenancy, AWS asks who it is and DryRuns a reboot). Never returned afterwards.
+   */
+  app.put<{ Params: { siteId: string; id: string } }>("/api/sites/:siteId/integrations/:id/actions", async (request, reply) => {
+    const g = await guard(request, reply, "integrations.manage");
+    if (!g) return;
+    const integ = await manageable(g, request.params.id, reply);
+    if (!integ) return;
+    if (!hasActions(integ.provider)) return reply.status(400).send({ error: "INVALID", message: "Este provedor não tem ações." });
+    const provider = integ.provider as ActionProvider;
+    const body = actionsBody.safeParse(request.body);
+    if (!body.success) return reply.status(400).send({ error: "INVALID", message: "Dados inválidos." });
+    const ofProvider = actionsOfProvider(provider).map((a) => a.id as string);
+    const allowed = [...new Set(body.data.allowed)].filter((a) => isActionId(a) && ofProvider.includes(a));
+    if (allowed.length !== new Set(body.data.allowed).size) return reply.status(400).send({ error: "INVALID", message: "Ação desconhecida para este provedor." });
+    if (!body.data.credentials && !integ.actionCredentials) return reply.status(400).send({ error: "INVALID", message: "Cole a chave de ações." });
+
+    const meta = (integ.meta ?? {}) as Meta;
+    const set: Partial<typeof integrations.$inferInsert> = {};
+    let account = meta.actionAccount;
+    if (body.data.credentials) {
+      const parsed = parseActionCredentials(provider, body.data.credentials);
+      if (!parsed.ok) return reply.status(400).send({ error: "INVALID", message: parsed.error });
+      // AWS: DryRun a reboot against one EC2 instance it knows, to prove the policy without rebooting.
+      const [ec2] = provider === "aws" ? await db.select({ externalId: resources.externalId }).from(resources).where(and(eq(resources.integrationId, integ.id), eq(resources.kind, "ec2.instance"))).limit(1) : [];
+      try {
+        account = await verifyActionCredentials(provider, parsed.value, { ec2Arn: ec2?.externalId });
+      } catch (err) {
+        if (err instanceof ActionError) return reply.status(400).send({ error: "PROVIDER", message: err.message });
+        console.error(`[integrations] ${provider} action key check failed: ${safeErrorText(err, body.data.credentials)}`);
+        return reply.status(400).send({ error: "PROVIDER", message: "Não foi possível conferir a chave agora. Tente de novo em instantes." });
+      }
+      set.actionCredentials = encryptSecret(keys()[0]!, parsed.value, secretContext.integrationAction(integ.organizationId, provider));
+    }
+    set.meta = { ...meta, allowedActions: allowed, actionAccount: account };
+    await Promise.all([
+      db.update(integrations).set(set).where(eq(integrations.id, integ.id)),
+      log(g, "integration.actions_updated", integ.id, { allowed, keyReplaced: !!body.data.credentials }),
+    ]);
+    return { configured: true, account: account ?? null, allowed };
+  });
+
+  /** Removes the write credential: nothing can be approved or run for this integration until a new one is saved. */
+  app.delete<{ Params: { siteId: string; id: string } }>("/api/sites/:siteId/integrations/:id/actions", async (request, reply) => {
+    const g = await guard(request, reply, "integrations.manage");
+    if (!g) return;
+    const integ = await manageable(g, request.params.id, reply);
+    if (!integ) return;
+    const { allowedActions: _a, actionAccount: _b, ...meta } = (integ.meta ?? {}) as Meta;
+    await Promise.all([
+      db.update(integrations).set({ actionCredentials: null, meta }).where(eq(integrations.id, integ.id)),
+      log(g, "integration.actions_updated", integ.id, { allowed: [], keyRemoved: true }),
+    ]);
+    return reply.status(204).send();
+  });
+
   /** "Sincronizar agora": the worker picks it up on its next tick (≤ 15 s). */
   app.post<{ Params: { siteId: string; id: string } }>("/api/sites/:siteId/integrations/:id/sync", async (request, reply) => {
     const g = await guard(request, reply, "integrations.manage");
@@ -423,7 +493,7 @@ export function registerIntegrationRoutes(app: FastifyInstance, db: Db, auth: Au
       };
     });
 
-    // Costs are account-wide: one entry per AWS integration, listing the sites it touches.
+    // Costs are account-wide: one entry per integration with costs, listing the sites it touches.
     const costSites = new Set(visible.filter((s) => s.permissions.includes("costs.view")).map((s) => s.siteId));
     const costs = new Map<string, { integrationId: string; siteIds: string[]; cost: CostSummary }>();
     for (const { siteId, integ } of groups.values()) {

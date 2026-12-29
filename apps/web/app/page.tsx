@@ -121,9 +121,11 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   const resTotal = providers.reduce((a, p) => a + p.resources, 0);
   const resourcesOkPct = resTotal ? Math.round(((resTotal - Math.min(resTotal, providers.reduce((a, p) => a + p.issues, 0))) / resTotal) * 100) : null;
 
-  // Costs: only from sites where the person holds costs.view. Real AWS cost replaces the sample.
+  // Costs: only from sites where the person holds costs.view. Real cost (AWS, Azure) replaces the sample.
   const costAllowed = new Set(scope.filter((s) => s.permissions.includes("costs.view")).map((s) => s.siteId));
   const real = cloud?.costs.length ? cloudCost(cloud.costs, costAllowed) : null;
+  // Accounts billed in another currency are shown apart: adding reais to dollars would be wrong.
+  const otherCosts = (real?.others ?? []).map((o) => ` · + ${fmtMoney(o.amount, o.currency)}`).join("");
   const costSites = cloud?.costs.length ? [] : scope.filter((s) => costAllowed.has(s.siteId) && siteCosts[s.siteId]);
   const cost = costSites.reduce((a, s) => ({ amount: a.amount + siteCosts[s.siteId]!.amount, budget: a.budget + siteCosts[s.siteId]!.budget }), { amount: 0, budget: 0 });
   const costPartial = costSites.length > 0 && costSites.length < scope.length;
@@ -209,7 +211,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
               context={
                 critical ? (
                   <>
-                    <span className="size-1.5 rounded-full bg-danger" aria-hidden /> {critical} crítico
+                    <span className="size-1.5 rounded-full bg-danger" aria-hidden /> {critical} {critical === 1 ? "crítico" : "críticos"}
                   </>
                 ) : (
                   "nenhum crítico"
@@ -221,7 +223,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
                 label={`Custo · ${new Date().toLocaleString("pt-BR", { month: "short" }).replace(".", "")}`}
                 prefix={real.currency === "USD" ? "US$" : real.currency}
                 value={real.amount.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                context={real.forecast !== null ? `previsão ${fmtMoney(real.forecast, real.currency)}${real.accounts > 1 ? ` · ${real.accounts} contas` : ""}` : "AWS · mês até agora"}
+                context={real.forecast !== null ? `previsão ${fmtMoney(real.forecast, real.currency)}${real.accounts > 1 ? ` · ${real.accounts} contas` : ""}${otherCosts}` : `mês até agora${otherCosts}`}
               />
             ) : demo && costSites.length ? (
               <Stat
@@ -243,7 +245,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
                 value="—"
                 context={
                   costAllowed.size ? (
-                    "nenhuma conta AWS neste escopo"
+                    "nenhuma conta com custo neste escopo"
                   ) : (
                     <>
                       <Lock className="size-3 text-ink-faint" aria-hidden /> sem acesso a custos
@@ -287,7 +289,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
             </Link>
           ) : null}
         </div>
-        <div className="stack-grid grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="stack-grid grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {[...providers]
             .sort((a, b) => rank[b.status] - rank[a.status])
             .map((p) => (
@@ -319,7 +321,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
           </Link>
         </div>
         {incidents.length ? (
-          <div className="stack-grid grid gap-3 lg:grid-cols-2">
+          <div className="stack-grid grid grid-cols-1 gap-3 lg:grid-cols-2">
             {incidents.map((i) => (
               <IncidentCard key={i.id} i={i} canAsk={allows(i.siteId, "claude.ask")} />
             ))}

@@ -81,7 +81,7 @@ Atualize CHANGELOG e docs. Pare e resuma, incluindo como testar o push no iPhone
 
 Ideia do dono (26/11): levar para o Google Agenda, automaticamente, o que é **longo ou urgente**. Exemplos: um incidente crítico aberto vira um bloco "agora", um prazo de cartão vira um evento, uma janela de manutenção ou uma renovação de SSL/domínio vira um lembrete. Seria um canal a mais em `@aero/notify`, ao lado do push, com regra por site do que vai para a agenda. Login Google com escopo só de eventos (`calendar.events`), um calendário próprio "Aero" e o evento atualizado/removido quando o incidente fecha. Feito em 30/11 com o escopo menor `calendar.app.created` (só o calendário "Aero"), incidentes e prazos de cartões. Renovação de SSL/domínio entra quando houver o dado de validade.
 
-## Parte 5 — Conectores II: Azure, Supabase, MongoDB Atlas, Render (Render ✅ 30/11)
+## Parte 5 — Conectores II: Azure, Supabase, MongoDB Atlas, Render (✅ Render 30/11; Azure e Atlas 28/12)
 
 ```
 Implemente os conectores Azure, MongoDB Atlas e Render no Aero (o Supabase já entrou na Parte 3), somente leitura, seguindo o mesmo padrão dos conectores AWS/Cloudflare.
@@ -105,13 +105,13 @@ Atualize CHANGELOG e docs; liste as credenciais mínimas de cada provedor. Pare.
 - **Caminho recomendado:** domínio próprio com a **Cloudflare grátis** na frente do Render e leitura pela API de Analytics da Cloudflare (IPs que mais acessam, países, páginas, erros), com token "Zone Analytics: Read".
 - O dono escolheu deixar para depois.
 
-## Parte 6 — Claude: MCP próprio e ações com aprovação (tela e configurações ✅ 30/11; 6a ✅ 03/12; 6b ✅ 06/12)
+## Parte 6 — Claude: MCP próprio e ações com aprovação (tela e configurações ✅ 30/11; 6a ✅ 03/12; 6b ✅ 06/12; 6c ✅ 08/12; 6d ✅ 08/12)
 
 Dividida em quatro (decisão de 03/12):
 - **6a ✅ 03/12:** diagnóstico sob demanda na página do incidente: `@aero/mcp` dentro do worker, `submit_diagnosis`, fontes verificadas, teto e gasto.
 - **6b ✅ 06/12:** diagnóstico automático dos críticos (1 min de espera, reaproveita o mesmo problema em 6 h, paga o dono primeiro), `doc_snippets` + `search_docs_cache`, `provider_facts` (9 fatos conferidos) + `get_provider_limits`, `get_costs`. Fica para depois: push "Claude diagnosticou" e comparação de custo com o mês anterior.
-- **6c:** `propose_action` → `ai_actions` → aprovação na tela ou no push (`claude.approve`) → execução com credencial de escrita separada. O dono escolhe primeiro quais ações permitir (ex.: reiniciar ou refazer o deploy no Render).
-- **6d:** `aero-mcp` como servidor MCP (stdio) para o Claude Code e o Claude Desktop; com a URL pública da Parte 7, também pelo conector MCP da API.
+- **6c ✅ 08/12:** `propose_action` → `ai_actions` → aprovação na tela (o push "Claude sugere" abre a página) → execução com credencial de escrita separada. Ações escolhidas pelo dono: Render (reiniciar, refazer deploy), Oracle (reiniciar, ligar VM), AWS (reiniciar EC2), Cloudflare (limpar cache). Detalhes em `docs/claude-integration.md` §6.
+- **6d ✅ 08/12:** `aero-mcp` como servidor MCP em `POST /api/mcp` (HTTP, token pessoal) + ponte stdio para o Claude Desktop; instruções do Aero entregues na conexão; `list_incidents`, `list_actions` e `propose_action` (só sugere). Refinada no mesmo dia: todas as organizações por token, `list_sites`, `get_incident_history`, `get_alert_setup`, `get_uptime`, travas testadas com o Claude real (20 cenários), ponte em arquivo único. Com a URL pública da Parte 7: OAuth para o claude.ai e o celular, e o worker pode usar o conector MCP da API. Detalhes em `docs/claude-integration.md` §1.
 
 ```
 Implemente a fase 5 do Aero conforme docs/claude-integration.md (leia o documento inteiro antes).

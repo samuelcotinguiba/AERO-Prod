@@ -14,6 +14,14 @@ describe("who may ask for a diagnosis", () => {
     expect(blockReason({ ...ok, live: true })?.code).toBe("RUNNING");
     expect(blockReason({ ...ok, canAsk: false, hasKey: false })?.code).toBe("FORBIDDEN");
   });
+  it("respects the chosen way of using Claude", () => {
+    expect(blockReason({ ...ok, mode: "subscription" })?.code).toBe("SUBSCRIPTION_ONLY");
+    expect(blockReason({ ...ok, mode: "subscription", hasKey: false })?.code).toBe("SUBSCRIPTION_ONLY");
+    expect(blockReason({ ...ok, mode: "api" })).toBeNull();
+    expect(blockReason({ ...ok, mode: "both" })).toBeNull();
+    expect(blockReason({ ...ok, mode: null })).toBeNull();
+    expect(blockReason({ ...ok, mode: "subscription", canAsk: false })?.code).toBe("FORBIDDEN");
+  });
 });
 
 describe("diagnosis as the page sees it", () => {

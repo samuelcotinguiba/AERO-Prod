@@ -46,6 +46,20 @@ describe("resource line", () => {
   it("paused Supabase explains the free plan instead of alarming", () => {
     expect(resourceDetail({ kind: "supabase.project", name: "staging", status: "sleeping", meta: {} }, undefined, true)).toContain("plano free");
   });
+  it("Azure: numbers for a running VM, and a warning when a stopped one is still billed", () => {
+    const vm = { kind: "azure.vm", name: "api", status: "healthy" as const, meta: { type: "Standard_B2s" } };
+    expect(resourceDetail(vm, new Map([["cpu.percent", stat(0, 12.4)], ["mem.percent", stat(0, 61)]]), true)).toBe("CPU 12% · memória 61%");
+    expect(resourceDetail(vm, undefined, false)).toBe("Standard_B2s");
+    expect(resourceDetail({ ...vm, status: "sleeping", meta: { billedWhileStopped: true } }, undefined, true)).toContain("continua cobrando");
+    expect(resourceDetail({ kind: "azure.webapp", name: "site", status: "healthy", meta: {} }, new Map([["http.requests", stat(1_250)], ["http.5xx", stat(3)]]), true)).toBe("1,3 mil req/24 h · 3 erros 5xx");
+  });
+  it("Atlas: connections and operations; numbers hidden without metrics.view", () => {
+    const c = { kind: "atlas.cluster", name: "catalogo", status: "healthy" as const, meta: { type: "M0", version: "8.0.4" } };
+    const s = new Map([["db.connections", stat(0, 14)], ["db.ops_per_sec", stat(0, 2.5)]]);
+    expect(resourceDetail(c, s, true)).toBe("14 conexões · 2,5 op/s");
+    expect(resourceDetail(c, s, false)).toBe("M0 · MongoDB 8.0.4");
+    expect(resourceDetail({ ...c, status: "sleeping", meta: { free: true } }, undefined, true)).toContain("30 dias sem conexão");
+  });
   it("resources gone from the provider say so", () => {
     expect(resourceDetail({ ...ec2, status: "unknown", meta: { missingSince: "2026-11-27" } }, undefined, true)).toContain("não encontrado");
   });

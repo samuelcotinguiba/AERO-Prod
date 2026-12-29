@@ -1,4 +1,4 @@
-# Conectores de nuvem (AWS, Cloudflare, Supabase, Render, Oracle Cloud)
+# Conectores de nuvem (AWS, Cloudflare, Supabase, Render, Oracle Cloud, Azure, MongoDB Atlas)
 
 Todos são **só leitura**. A chave é digitada na tela **Integrações → (provedor) → Conectar**, testada antes de ser salva, guardada criptografada no banco (`@aero/crypto`, envelope) e nunca volta para a tela. Nenhuma chave de nuvem vai para o `.env` ou para arquivos.
 
@@ -91,7 +91,7 @@ Em **Zone Resources**, escolha `Include → All zones` ou só as zonas dos seus 
 
 **Não acorda o serviço:** o Aero nunca chama o endereço `*.onrender.com`. Por isso serve melhor que o Uptime HTTP para serviços free, que dormem depois de 15 min sem acesso: uma checagem a cada poucos minutos os manteria acordados e gastaria as 750 horas grátis do mês.
 
-**Credencial:** uma **API key** (`rnd_…`), em Account Settings → API Keys. O Render não tem chave só de leitura: a chave dá acesso total à conta. O Aero guarda cifrada, só faz leituras e nunca faz deploy, reinicia ou muda nada.
+**Credencial:** uma **API key** (`rnd_…`), em Account Settings → API Keys. Ao criar, escolha a permissão **"Read only"** (conferido em render.com/docs/api em 08/12; antes este texto dizia que não existia). Uma key "All" também funciona, mas pode mudar tudo. O Aero guarda cifrada e, com esta chave, só faz leituras. Reiniciar e refazer deploy usam a chave de ações, separada (veja [Ações do Claude](#ações-do-claude-chaves-de-escrita)).
 
 **Estados:**
 
@@ -168,6 +168,24 @@ A chave privada baixada não deve ficar na pasta do projeto: depois de colar, gu
 
 **Custo:** as leituras do Monitoring cabem com folga na cota grátis (1 bilhão de pontos lidos por mês). Coleta a cada 5 min (padrão): 5 chamadas por compartimento (instâncias, volumes, boot volumes, 2 de backups) + 4 de métricas; Compute e Block Volume não têm cota de requisições no grátis. O Object Storage fica em ~5 mil das 50 mil requisições do mês.
 
+## Azure
+
+**O que lê:** máquinas virtuais, App Service (apps e funções) e o custo do mês. Métricas a cada 5 min: CPU, memória, rede, requisições, erros 5xx e tempo de resposta, em até 50 recursos por conta.
+
+**Credencial:** um aplicativo do Microsoft Entra ID com segredo (ID da assinatura, do diretório e do aplicativo + segredo). Funções na assinatura: **Leitor** e **Leitor de Gerenciamento de Custos**. Sem a segunda, o resto funciona e o custo vira aviso.
+
+**Estados:** VM desalocada = parada, sem alerta. VM parada **sem** desalocar também não alerta, mas o Aero avisa que o Azure continua cobrando.
+
+**Custo:** Azure Monitor tem 1 milhão de chamadas grátis por mês; depois, US$ 0,01 por 1.000 (conferido em 28/12). O custo do mês é lido no máximo a cada 12 h.
+
+## MongoDB Atlas
+
+**O que lê:** clusters de todos os projetos que a conta enxerga: estado, nó primário, conexões e operações por segundo; CPU só nos dedicados. Usa a API de administração: não entra no banco nem lê dados.
+
+**Credencial:** uma **conta de serviço** (Client ID + Secret) com *Organization Read Only* ou *Project Read Only*. O segredo vence em até 365 dias. Se a organização exigir lista de IPs para a API, acrescente o IP público do servidor do Aero, ou o Atlas responde 403.
+
+**Estados:** cluster pausado = Dormindo, sem alerta (o grátis pausa após 30 dias sem conexão). Dedicado sem enviar métricas há mais de 15 min = atenção. No grátis e no Flex isso não alerta, porque a coleta para sozinha sem conexões.
+
 ## GitHub (quadro)
 
 Um token **fine-grained só de leitura por site**, colado em **Integrações → GitHub no quadro**. A API confere o token no GitHub antes de guardar, e ele fica cifrado (`secretContext.integration(org, "github")`). O worker lê **a cada 1 min**.
@@ -241,10 +259,34 @@ Não monitore pelo Uptime HTTP um endereço de plano free que dorme: cada checag
     | Cloudflare | Analytics (tráfego, R2) | vem com o plano, sem preço por consulta publicado; 300 consultas a cada 5 min | cada coleta |
     | Supabase | API de gerenciamento | sem cobrança; 120 por minuto | cada coleta |
     | Render | API | sem cobrança; 400 leituras por minuto | cada coleta |
+    | Azure | Azure Monitor (métricas) | 1 milhão de chamadas grátis/mês, depois US$ 0,01 por 1.000 | 1 por janela de 5 min |
+    | MongoDB Atlas | API de administração | preço por leitura não encontrado na documentação | cada coleta |
 
     Exemplo AWS com 30 métricas: a cada 5 min ≈ US$ 3,19/mês (CloudWatch US$ 2,59 + Cost Explorer US$ 0,60); a cada 24 h ≈ US$ 0,31/mês. Coletar a cada 1 min custa o mesmo que 5 min, porque as métricas chegam em janelas de 5 min.
   - **AWS:** cada chamada ao `GetMetricData` leva só as métricas cujos pontos cabem numa página (100.800 pontos), para nenhuma métrica ser pedida, e cobrada, duas vezes.
 - **Recurso apagado no provedor:** aparece apagado, como "não encontrado no provedor", sem alertar e fora das contagens da Visão geral. Se alguma listagem falhou na coleta (sem permissão, erro do provedor), nada é marcado como apagado naquela vez. O botão **Remover** apaga o recurso e o histórico dele; a API recusa remover o que o provedor ainda lista.
+
+## Ações do Claude (chaves de escrita)
+
+Desde 08/12 (Parte 6c), o Claude pode **sugerir** uma ação num incidente; ela só roda depois que alguém com a permissão **"Aprovar ações"** no site toca em Aprovar e confirma. Para cada conta conectada: **Integrações → (conta) → Ações do Claude**. Ali você liga as ações que o Claude pode sugerir e cola uma **chave de ações**, separada da chave de leitura. O Aero confere a chave **sem mudar nada** no provedor e guarda cifrada (contexto próprio: a chave de leitura não abre como chave de ações, nem o contrário). "Apagar" tira a chave; a partir daí nada pode ser aprovado para essa conta.
+
+| Provedor | Ações | Chave de ações (mínima) | Como o Aero confere |
+|---|---|---|---|
+| Render | Reiniciar o serviço; Refazer o deploy (último commit, sem limpar o cache) | API key com permissão de escrita, criada só para o Aero | lista os owners (`GET /owners`) |
+| Oracle | Reiniciar a VM (SOFTRESET); Ligar a VM parada (START) | usuário separado num grupo `AeroAcoes` com `Allow group AeroAcoes to use instances in tenancy` (dá `INSTANCE_POWER_ACTIONS`) e chave de API própria | lê a tenancy |
+| AWS | Reiniciar a instância EC2 | usuário IAM separado (ex.: `aero-acoes`) com política só com `ec2:RebootInstances` | `sts:GetCallerIdentity` + `RebootInstances` com **DryRun** numa EC2 já conhecida (responde "permitido" sem reiniciar) |
+| Cloudflare | Limpar todo o cache da zona | API Token com a permissão de zona **Cache Purge**, só nas zonas desejadas | `GET /user/tokens/verify` (token ativo) |
+
+Política da AWS para o usuário de ações:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{ "Effect": "Allow", "Action": "ec2:RebootInstances", "Resource": "*" }]
+}
+```
+
+Limites conferidos em 08/12: a Cloudflare grátis aceita **5 limpezas totais de cache por minuto**; o Render não reinicia cron jobs; a Oracle pode não ter capacidade A1 livre para ligar uma VM ("Out of host capacity"). Em todos esses casos a ação fica como **falhou**, com o motivo, e nada mais é tentado sozinho.
 
 ## Segurança das chaves
 

@@ -53,6 +53,9 @@ export function createAuth(db: Db) {
         "/forget-password": { window: 60, max: 3 },
         "/request-password-reset": { window: 60, max: 3 },
         "/reset-password": { window: 60, max: 5 },
+        // The web server asks this on every page for everyone, from one address (proxy.ts): no limit here.
+        // It only checks a signed cookie, and guessing a session token is not feasible.
+        "/get-session": false,
         "/two-factor/*": { window: 60, max: 5 },
         "/send-verification-email": { window: 60, max: 3 },
       },

@@ -61,6 +61,14 @@ describe("security properties", () => {
     expect(() => decryptSecret(master, env)).toThrow(/context/);
   });
 
+  it("a read key never opens as a write (action) key, nor the other way", () => {
+    const read = encryptSecret(master, creds, secretContext.integration("org-a", "render"));
+    const write = encryptSecret(master, creds, secretContext.integrationAction("org-a", "render"));
+    expect(() => decryptSecret(master, read, secretContext.integrationAction("org-a", "render"))).toThrow();
+    expect(() => decryptSecret(master, write, secretContext.integration("org-a", "render"))).toThrow();
+    expect(decryptSecret(master, write, secretContext.integrationAction("org-a", "render"))).toEqual(creds);
+  });
+
   it("swapping the wrapped key between two envelopes fails", () => {
     const a = encryptSecret(master, "a", ctxA);
     const b = encryptSecret(master, "b", ctxA);

@@ -1,6 +1,7 @@
 "use client";
 
 import { ApiError, api } from "./api";
+import { CLOUD_PROVIDERS } from "./integrations";
 import type { CloudIntegration, CloudProvider, ProbePreview, SiteIntegrationsView } from "./integrations";
 
 type Creds = Record<string, string>;
@@ -16,6 +17,10 @@ const real = {
   sync: (siteId: string, id: string) => api<{ queued: true }>(`/api/sites/${siteId}/integrations/${id}/sync`, { method: "POST" }),
   remove: (siteId: string, id: string) => api<void>(`/api/sites/${siteId}/integrations/${id}`, { method: "DELETE" }),
   removeResource: (siteId: string, id: string, resourceId: string) => api<void>(`/api/sites/${siteId}/integrations/${id}/resources/${resourceId}`, { method: "DELETE" }),
+  /** Parte 6c: write key (optional when only switching actions) + actions on. */
+  saveActions: (siteId: string, id: string, body: { credentials?: Creds; allowed: string[] }) =>
+    api<{ configured: true; account: string | null; allowed: string[] }>(`/api/sites/${siteId}/integrations/${id}/actions`, { method: "PUT", json: body }),
+  removeActions: (siteId: string, id: string) => api<void>(`/api/sites/${siteId}/integrations/${id}/actions`, { method: "DELETE" }),
 };
 
 /* ───────────── demo (in-memory, dev only) ───────────── */
@@ -50,6 +55,7 @@ const store = new Map<string, CloudIntegration[]>([
         autoLink: true,
         manageable: true,
         connectedHere: true,
+        actions: { configured: true, account: "AWS · conta 1234…9012 · reinício permitido (teste sem reiniciar)", allowed: ["aws.ec2.reboot"] },
         cost: {
           currency: "USD",
           monthToDate: 29.6,
@@ -88,6 +94,7 @@ const store = new Map<string, CloudIntegration[]>([
         autoLink: true,
         manageable: true,
         connectedHere: true,
+        actions: { configured: false, account: null, allowed: [] },
         cost: null,
         resources: [
           res("z1", "cloudflare.zone", "zona", "lojadojoao.com.br", "global", "healthy", "12,4 mil req/24 h · cache 65%"),
@@ -129,6 +136,19 @@ const PREVIEW: Record<CloudProvider, ProbePreview> = {
     warnings: [],
     resources: [{ externalId: "ocid1.instance.oc1.sa-saopaulo-1.demo", kind: "oci.instance", kindLabel: "instância", name: "aero-prod", region: "sa-saopaulo-1", status: "healthy" }],
   },
+  azure: {
+    account: "Pay-As-You-Go",
+    warnings: [],
+    resources: [
+      { externalId: "az1", kind: "azure.vm", kindLabel: "VM", name: "api-azure", region: "brazilsouth", status: "healthy" },
+      { externalId: "az2", kind: "azure.webapp", kindLabel: "app web", name: "loja-web", region: "brazilsouth", status: "healthy" },
+    ],
+  },
+  "mongodb-atlas": {
+    account: "projeto Loja",
+    warnings: [],
+    resources: [{ externalId: "at1", kind: "atlas.cluster", kindLabel: "cluster", name: "Cluster0", region: "SA_EAST_1", status: "healthy" }],
+  },
 };
 
 const demo: typeof real = {
@@ -148,7 +168,7 @@ const demo: typeof real = {
     const integ: CloudIntegration = {
       id: crypto.randomUUID(),
       provider: body.provider,
-      name: body.name || `${body.provider === "aws" ? "AWS" : body.provider === "cloudflare" ? "Cloudflare" : "Supabase"} · ${p.account}`,
+      name: body.name || `${CLOUD_PROVIDERS[body.provider].name} · ${p.account}`,
       status: "unknown",
       account: p.account,
       lastSyncAt: null,
@@ -217,6 +237,25 @@ const demo: typeof real = {
     store.set(
       siteId,
       (store.get(siteId) ?? []).map((i) => (i.id === id ? { ...i, resources: i.resources.filter((r) => r.id !== resourceId) } : i)),
+    );
+  },
+  async saveActions(siteId, id, body) {
+    await wait(600);
+    const cur = (store.get(siteId) ?? []).find((i) => i.id === id);
+    if (!body.credentials && !cur?.actions?.configured) throw new ApiError(400, "INVALID", "Cole a chave de ações.");
+    if (body.credentials && Object.values(body.credentials).some((v) => !v.trim())) throw new ApiError(400, "PROVIDER", "Preencha todos os campos.");
+    const actions = { configured: true, account: cur?.actions?.account ?? "chave de ações conferida", allowed: body.allowed };
+    store.set(
+      siteId,
+      (store.get(siteId) ?? []).map((i) => (i.id === id ? { ...i, actions } : i)),
+    );
+    return { configured: true as const, account: actions.account, allowed: actions.allowed };
+  },
+  async removeActions(siteId, id) {
+    await wait(200);
+    store.set(
+      siteId,
+      (store.get(siteId) ?? []).map((i) => (i.id === id ? { ...i, actions: { configured: false, account: null, allowed: [] } } : i)),
     );
   },
 };

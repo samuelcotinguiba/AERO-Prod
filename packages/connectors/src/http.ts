@@ -13,6 +13,7 @@ export interface ProbeResult {
 }
 
 function reason(err: unknown): string {
+  if (err instanceof RefusedTarget) return err.message.replace(/\.$/, "").replace(/^./, (c) => c.toLowerCase());
   const e = err as { name?: string; cause?: { code?: string } };
   if (e?.name === "TimeoutError" || e?.name === "AbortError") return "tempo esgotado";
   switch (e?.cause?.code) {
@@ -35,19 +36,43 @@ function reason(err: unknown): string {
   }
 }
 
+const MAX_REDIRECTS = 10;
+class RefusedTarget extends Error {}
+
+/**
+ * Follows redirects one by one, asking `checkUrl` before each request: a public address may redirect (or its
+ * DNS may later point) to the server's own network. The saved headers never go to another origin.
+ */
+async function guardedFetch(url: string, init: RequestInit & { headers: Record<string, string> }, userHeaders: Record<string, string>, fetchImpl: typeof fetch, checkUrl: CheckUrl): Promise<Response> {
+  let current = url;
+  let extra = userHeaders;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const target = await checkUrl(current);
+    if (!target.ok) throw new RefusedTarget(target.error);
+    const res = await fetchImpl(current, { ...init, headers: { ...init.headers, ...extra }, redirect: "manual" });
+    const location = [301, 302, 303, 307, 308].includes(res.status) ? res.headers.get("location") : null;
+    if (!location) return res;
+    await res.body?.cancel().catch(() => {});
+    const next = new URL(location, current);
+    if (next.origin !== new URL(current).origin) extra = {};
+    current = next.href;
+  }
+  throw new RefusedTarget("Redirecionamentos demais.");
+}
+
+export type CheckUrl = (url: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+
 export async function probe(
   url: string,
-  opts: { expectStatus?: number; slowMs?: number; timeoutMs?: number; headers?: Record<string, string>; fetchImpl?: typeof fetch } = {},
+  opts: { expectStatus?: number; slowMs?: number; timeoutMs?: number; headers?: Record<string, string>; fetchImpl?: typeof fetch; checkUrl?: CheckUrl } = {},
 ): Promise<ProbeResult> {
-  const { expectStatus = 200, slowMs = 1500, timeoutMs = 10_000, headers, fetchImpl = fetch } = opts;
+  const { expectStatus = 200, slowMs = 1500, timeoutMs = 10_000, headers, fetchImpl = fetch, checkUrl } = opts;
   const start = performance.now();
   try {
-    const res = await fetchImpl(url, {
-      method: "GET",
-      redirect: "follow",
-      headers: { "user-agent": "AeroUptime/1.0 (+monitoramento)", ...headers },
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    const init = { method: "GET", headers: { "user-agent": "AeroUptime/1.0 (+monitoramento)" }, signal: AbortSignal.timeout(timeoutMs) };
+    const res = checkUrl
+      ? await guardedFetch(url, init, headers ?? {}, fetchImpl, checkUrl)
+      : await fetchImpl(url, { ...init, redirect: "follow", headers: { ...init.headers, ...headers } });
     const latencyMs = Math.round(performance.now() - start);
     // Don't download the body; we only need the status.
     await res.body?.cancel().catch(() => {});

@@ -28,6 +28,21 @@ Os dois contêineres têm `restart: unless-stopped`: voltam sozinhos quando o Do
 
 O Postgres do Docker usa a porta **5433** porque a 5432 costuma estar ocupada por um Postgres instalado no Mac; nessa porta as conexões iam para o banco errado ("role aero does not exist").
 
+## Abrir no celular (rede local)
+
+```bash
+python3 app.py                # sobe tudo, verifica e mostra o endereço (ex.: http://192.168.0.10:3000)
+python3 app.py --verificar    # verifica, desliga e sai com erro se algo falhar
+python3 app.py --completo     # também roda typecheck e testes
+python3 app.py --banco-env    # usa o DATABASE_URL do .env em vez do Postgres local
+```
+
+- Celular e computador precisam estar no mesmo Wi-Fi. No computador, use o mesmo endereço: `localhost:3000` não responde neste modo.
+- O script troca os endereços só nos processos que abre; o `.env` continua igual. Logs em `.logs/`.
+- Qualquer pessoa na mesma rede alcança a tela de login, e a senha da conta de teste é pública no repositório. Use só em rede de confiança.
+- É HTTP: push, passkey e instalação completa do PWA precisam de HTTPS (veja [notificações](notificacoes.md)). Login com Google ou GitHub também não volta para um IP da rede.
+- Se o celular não abrir, libere o `node` no Firewall do macOS e confira se o Wi-Fi não é uma rede de convidados, que isola os aparelhos.
+
 ## Dados de teste no banco (`npm run db:seed`)
 
 Recria, na organização da conta `teste@aero.local` (ou `SEED_EMAIL`), os sites **Loja do João**, **Blog da Ana** e **Meu SaaS** com os mesmos dados do modo demonstração:

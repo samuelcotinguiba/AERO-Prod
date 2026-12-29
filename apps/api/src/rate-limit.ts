@@ -6,6 +6,7 @@
  *  - writes (POST/PUT/PATCH/DELETE): 60 per minute.
  * Over the limit: 429 with Retry-After, and a message in Portuguese.
  */
+import { createHash } from "node:crypto";
 
 export const LIMITS = { read: 300, write: 60 } as const;
 export const WINDOW_MS = 60_000;
@@ -58,6 +59,17 @@ export function clientIp(socketIp: string | undefined, forwardedFor: string | st
   const header = Array.isArray(forwardedFor) ? forwardedFor[0] : forwardedFor;
   const first = header?.split(",")[0]?.trim();
   return local && first ? first : ip;
+}
+
+/**
+ * The rate limit key. Pages rendered by the web server call with its own address (this machine in development,
+ * the Docker network in production) and no X-Forwarded-For: those count per session, or everyone would share one limit.
+ */
+export function limitKey(socketIp: string | undefined, forwardedFor: string | string[] | undefined, cookie: string | undefined): string {
+  const ip = clientIp(socketIp, forwardedFor);
+  const session = /better-auth\.session_token=([^;]+)/.exec(cookie ?? "")?.[1];
+  const fromWebServer = !forwardedFor?.length && (ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1" || isPrivate(ip));
+  return fromWebServer && session ? `ssr:${createHash("sha256").update(session).digest("hex").slice(0, 16)}` : ip;
 }
 
 /** RFC 1918 addresses (Docker networks), IPv4 or IPv4-mapped IPv6. */

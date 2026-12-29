@@ -21,11 +21,20 @@ export COMPOSE_ENV_FILES="${AERO_ENV_FILE:-.env}"
 stamp="$(date -u +%Y-%m-%d-%H%M)"
 file="backups/aero-$stamp.dump"
 mkdir -p backups && chmod 700 backups
+rm -f backups/*.parcial
+
+# Contagem usada pelo --verify, feita antes e depois da cópia: o Aero continua gravando enquanto ela roda.
+counts='select (select count(*) from public."user") || '"'"' usuários, '"'"' || (select count(*) from cards) || '"'"' cartões, '"'"' || (select count(*) from resources) || '"'"' recursos'"'"
+live() { docker compose exec -T db psql -U aero -d aero -tAc "$counts" </dev/null; }
+before=""; [[ "${1:-}" != "--verify" ]] || before="$(live)"
 
 # (O aviso de "circular foreign-key" vem das tabelas internas do TimescaleDB e é esperado.)
-docker compose exec -T db pg_dump -U aero -d aero --format=custom > "$file" \
+docker compose exec -T db pg_dump -U aero -d aero --format=custom > "$file.parcial" \
   2> >(grep -vE "circular foreign-key|continuous_agg|might not be able to restore|full dump instead" >&2)
+# Só vira backup quando o pg_dump termina: um arquivo pela metade nunca conta como um dos 3 guardados.
+mv "$file.parcial" "$file"
 chmod 600 "$file"
+after=""; [[ "${1:-}" != "--verify" ]] || after="$(live)"
 size="$(du -h "$file" | cut -f1)"
 echo "$(date -u +%FT%TZ) backup ok: $file ($size)"
 
@@ -45,15 +54,14 @@ if [[ "${1:-}" == "--verify" ]]; then
   echo "$(date -u +%FT%TZ) testando a restauração…"
   name="aero-restore-test-$$"
   docker run -d --rm --name "$name" -e POSTGRES_PASSWORD=teste -e POSTGRES_USER=aero -e POSTGRES_DB=aero timescale/timescaledb:latest-pg17 >/dev/null
-  trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+  # -v: sem ele, sobra na VM um volume com uma cópia do banco a cada teste.
+  trap 'docker rm -fv "$name" >/dev/null 2>&1 || true' EXIT
   for _ in $(seq 1 30); do docker exec "$name" pg_isready -U aero -d aero >/dev/null 2>&1 && break; sleep 2; done
   restore_into "$name" "$file"
-  q='select (select count(*) from public."user") || '"'"' usuários, '"'"' || (select count(*) from cards) || '"'"' cartões, '"'"' || (select count(*) from resources) || '"'"' recursos'"'"
-  got="$(docker exec "$name" psql -U aero -d aero -tAc "$q")"
-  live="$(docker compose exec -T db psql -U aero -d aero -tAc "$q")"
-  if [[ "$got" == "$live" ]]; then
+  got="$(docker exec "$name" psql -U aero -d aero -tAc "$counts")"
+  if [[ "$got" == "$before" || "$got" == "$after" ]]; then
     echo "$(date -u +%FT%TZ) restauração ok: $got (igual ao banco)"
   else
-    echo "$(date -u +%FT%TZ) ERRO na restauração: backup tem $got, banco tem $live"; exit 1
+    echo "$(date -u +%FT%TZ) ERRO na restauração: backup tem $got, banco tinha $before"; exit 1
   fi
 fi

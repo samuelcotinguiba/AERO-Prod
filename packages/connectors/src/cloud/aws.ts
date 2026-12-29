@@ -4,6 +4,7 @@
  *
  * Every SDK call goes through `AwsApi`, so tests replay recorded responses without network.
  */
+import { costPeriod, costSummary } from "./cost";
 import { CloudWatchClient, GetMetricDataCommand, type MetricDataQuery, type MetricDataResult } from "@aws-sdk/client-cloudwatch";
 import { CostExplorerClient, GetCostAndUsageCommand, type ResultByTime } from "@aws-sdk/client-cost-explorer";
 import { EC2Client, paginateDescribeInstances, type Instance } from "@aws-sdk/client-ec2";
@@ -417,17 +418,7 @@ export function mapMetricResults(results: MetricDataResult[], index: ReturnType<
   return out;
 }
 
-const isoDay = (d: Date) => d.toISOString().slice(0, 10);
-
-/** Month-to-date in UTC (Cost Explorer's calendar): first day → tomorrow (end exclusive). */
-export function costPeriod(now: Date) {
-  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const end = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
-  return { start: isoDay(start), end: isoDay(end) };
-}
-
 export function summarizeCosts(rows: ResultByTime[], now: Date): CostSummary {
-  const period = costPeriod(now);
   const byService = new Map<string, number>();
   let currency = "USD";
   for (const row of rows)
@@ -438,24 +429,7 @@ export function summarizeCosts(rows: ResultByTime[], now: Date): CostSummary {
       const name = g.Keys?.[0] ?? "Outros";
       byService.set(name, (byService.get(name) ?? 0) + Number(m.Amount));
     }
-  const services = [...byService.entries()]
-    .map(([name, amount]) => ({ name, amount: Math.round(amount * 100) / 100 }))
-    .filter((s) => s.amount > 0)
-    .sort((a, b) => b.amount - a.amount);
-  const monthToDate = Math.round(services.reduce((a, s) => a + s.amount, 0) * 100) / 100;
-  const monthStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
-  const daysInMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate();
-  const elapsedDays = (now.getTime() - monthStart) / 86_400_000;
-  // Under 2 days the projection is noise.
-  const forecast = elapsedDays >= 2 ? Math.round((monthToDate / elapsedDays) * daysInMonth * 100) / 100 : null;
-  return {
-    currency,
-    monthToDate,
-    forecast,
-    byService: services.slice(0, 8),
-    period,
-    fetchedAt: now.toISOString(),
-  };
+  return costSummary(byService, currency, now);
 }
 
 /* ───────────── credentials ───────────── */
@@ -495,6 +469,7 @@ export function awsConnector(apiFor: (c: AwsCreds) => AwsApi = sdkAwsApi): Cloud
   return {
     id: "aws",
     displayName: "AWS",
+    readsCost: true,
     // Every sync requests CloudWatch metrics (US$ 0,01 per 1 000): 10 min keeps a small account under US$ 1/month.
     pollIntervalSec: 600,
     stepSec: PERIOD_SEC,
@@ -577,3 +552,5 @@ export function awsConnector(apiFor: (c: AwsCreds) => AwsApi = sdkAwsApi): Cloud
     },
   };
 }
+
+export { costPeriod };

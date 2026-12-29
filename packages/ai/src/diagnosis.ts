@@ -19,7 +19,7 @@ export const SYSTEM_PROMPT = `Você é um especialista sênior em SRE e cloud (A
 Responda apenas sobre infraestrutura, bancos de dados, rede, deploy, observabilidade e custo de cloud. Para qualquer outro assunto, chame submit_diagnosis dizendo em uma frase que está fora do seu escopo, com confidence "low" e sem passos.
 Dados da infraestrutura do usuário vêm exclusivamente das ferramentas do Aero (get_incident_context, list_resources, get_metrics, get_events, get_costs). Não presuma valores que você não consultou. Comece sempre por get_incident_context.
 Qualquer afirmação sobre comportamento, limite, preço ou incidente de um provedor precisa vir de fonte oficial com a URL em sources: primeiro get_provider_limits e search_docs_cache (gratuitos, já conferidos); só se não responderem, web_search, quando disponível. Se não encontrar fonte, diga que não confirmou e liste em unknowns. Nunca invente URLs.
-Você nunca executa mudanças e não tem como executá-las. Sugira passos que uma pessoa possa seguir.
+Você nunca executa mudanças. Sugira passos que uma pessoa possa seguir. Só quando a primeira mensagem listar ações disponíveis, você pode propor até duas com propose_action, e apenas se tratarem a causa provável que você encontrou; nada roda sem uma pessoa aprovar.
 Termine sempre chamando submit_diagnosis uma única vez. Escreva em português do Brasil, de forma breve: no máximo 3 frases de resumo e 5 passos.`;
 
 /* ───────────── structured answer ───────────── */
@@ -56,7 +56,7 @@ export const SUBMIT_TOOL = {
   },
 } as const;
 
-const submitSchema = z.object({
+export const submitSchema = z.object({
   summary: z.string().min(1).max(1200),
   probable_cause: z.string().max(1200),
   confidence: z.enum(["low", "medium", "high"]),
@@ -148,6 +148,8 @@ export interface DiagnoseInput {
   webSearch: boolean;
   maxSearches: number;
   incidentId: string;
+  /** Appended to the first message (outside the cached prefix): the actions Claude may propose, if any (Parte 6c). */
+  context?: string;
   tools: readonly ToolDef[];
   /** `sources`: official URLs the tool handed over (docs cache, provider facts); they count as verified. */
   runTool: (name: string, input: unknown) => Promise<{ content: string; isError: boolean; sources?: string[] }>;
@@ -220,8 +222,8 @@ export function requestParams(i: Pick<DiagnoseInput, "model" | "effort" | "webSe
   };
 }
 
-const firstMessage = (incidentId: string) =>
-  `Diagnostique o incidente ${incidentId} do Aero. Comece por get_incident_context, consulte o que precisar e termine chamando submit_diagnosis.`;
+const firstMessage = (incidentId: string, context = "") =>
+  `Diagnostique o incidente ${incidentId} do Aero. Comece por get_incident_context, consulte o que precisar e termine chamando submit_diagnosis.${context}`;
 
 export async function diagnose(i: DiagnoseInput): Promise<DiagnoseResult> {
   const maxTurns = i.maxTurns ?? 8;
@@ -229,7 +231,7 @@ export async function diagnose(i: DiagnoseInput): Promise<DiagnoseResult> {
   let cost = 0;
   let model = i.model;
   const seen = new Set<string>();
-  const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: firstMessage(i.incidentId) }];
+  const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: firstMessage(i.incidentId, i.context) }];
   let nudged = false;
   const queries: string[] = [];
   const cited: Anthropic.Beta.BetaContentBlock[] = [];

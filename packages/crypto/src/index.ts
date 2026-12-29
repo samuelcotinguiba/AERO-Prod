@@ -30,6 +30,8 @@ export interface Envelope {
 /** What an envelope is bound to. Build it with these helpers so writer and reader agree. */
 export const secretContext = {
   integration: (organizationId: string, provider: string) => `integration:${organizationId}:${provider}`,
+  /** The separate write credential for approved Claude actions (Parte 6c): never opens as the read key, nor vice versa. */
+  integrationAction: (organizationId: string, provider: string) => `integration-action:${organizationId}:${provider}`,
   uptimeHeaders: (organizationId: string) => `uptime-headers:${organizationId}`,
   /** A person's own Claude API key: opens only for that user (copied to another row, it fails). */
   aiKey: (userId: string) => `ai-key:${userId}`,

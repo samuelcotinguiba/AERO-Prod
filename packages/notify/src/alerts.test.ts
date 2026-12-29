@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_RULES, applyRulePatch, breaches, pushFor, step, waitSec, type Rule, type WatchedResource } from "./alerts";
+import { DEFAULT_RULES, applyRulePatch, breaches, pushFor, pushForTokenExpiry, step, waitSec, type Rule, type WatchedResource } from "./alerts";
 import { isAllowedPushEndpoint, normalizeSubject, pushHint, pushService } from "./push";
 
 const rule = (key: string, over: Partial<Rule> = {}): Rule => {
@@ -116,5 +116,16 @@ describe("VAPID contact", () => {
     expect(normalizeSubject("https://aero.exemplo.com")).toBe("https://aero.exemplo.com");
     expect(normalizeSubject("")).toBeNull();
     expect(normalizeSubject("qualquer coisa")).toBeNull();
+  });
+});
+
+describe("pushForTokenExpiry", () => {
+  it("names the token, counts the days and opens Conta → Claude", () => {
+    const now = new Date("2026-12-08T12:00:00Z");
+    const p = pushForTokenExpiry({ id: "t1", name: "Claude Code no Mac", expiresAt: new Date("2026-12-14T12:00:00Z") }, now);
+    expect(p).toMatchObject({ url: "/claude", tag: "mcp-token-t1", severity: "info" });
+    expect(p.body).toContain('"Claude Code no Mac"');
+    expect(p.body).toContain("em 6 dias");
+    expect(pushForTokenExpiry({ id: "t1", name: "x", expiresAt: new Date("2026-12-08T20:00:00Z") }, now).body).toContain("em menos de 1 dia");
   });
 });

@@ -13,10 +13,11 @@ import { positionBetween } from "@aero/board";
 import type { Auth } from "../auth";
 import { chartWindow, durationPt, metricFor, resourceFacts, ruleSentence, thin, timeline } from "../incident-view";
 import { sessionHelpers } from "../session";
+import { incidentActions } from "./actions";
 import { diagnosisOut, latestDiagnosis } from "./diagnosis";
 import { accessFor } from "./me";
 
-const { incidents, resources, integrations, sites, alertRules, metrics, events, activityLog, cards, boards, boardColumns, user } = schema;
+const { incidents, resources, integrations, sites, alertRules, metrics, events, activityLog, cards, boards, boardColumns, user, aiSettings } = schema;
 
 const listQuery = z.object({
   status: z.enum(["live", "open", "resolved", "all"]).default("live"),
@@ -143,7 +144,7 @@ export function registerIncidentRoutes(app: FastifyInstance, db: Db, auth: Auth)
     const ruleMetric = rule?.type === "threshold" ? ((rule.config as { metric?: string }).metric ?? null) : null;
     const spec = metricFor(ruleMetric, res?.r.kind ?? null, rule?.key ?? null);
     const withNumbers = access.permissions.includes("metrics.view");
-    const [samples, stateEvents, lastDiagnosis] = await Promise.all([
+    const [samples, stateEvents, lastDiagnosis, actions, [ai]] = await Promise.all([
       spec && res && withNumbers
         ? db
             .select({ ts: metrics.ts, value: metrics.value })
@@ -161,6 +162,8 @@ export function registerIncidentRoutes(app: FastifyInstance, db: Db, auth: Auth)
             .limit(40)
         : Promise.resolve([]),
       latestDiagnosis(db, inc.id),
+      incidentActions(db, inc.id),
+      db.select({ mode: aiSettings.mode, hasKey: sql<boolean>`${aiSettings.apiKey} is not null` }).from(aiSettings).where(eq(aiSettings.userId, u.id)),
     ]);
 
     const facts = res ? resourceFacts(res.r.kind, res.r.region, res.r.meta as Record<string, unknown> | null) : { facts: [], links: [] };
@@ -197,13 +200,17 @@ export function registerIncidentRoutes(app: FastifyInstance, db: Db, auth: Auth)
       repeats: repeats.map((r) => ({ id: r.id, openedAt: r.openedAt.toISOString(), duration: r.resolvedAt ? durationPt(r.openedAt.getTime(), r.resolvedAt.getTime()) : null })),
       card: card ? { id: card.id, key: `${card.prefix}-${card.number}`, title: card.title, column: card.column, done: card.kind === "done" } : null,
       diagnosis: lastDiagnosis ? diagnosisOut(lastDiagnosis.d, u.id, lastDiagnosis.name) : null,
+      actions,
       can: {
         manage: perms.includes("incidents.manage"),
         comment: perms.includes("incidents.comment"),
         ask: perms.includes("claude.ask"),
+        approve: perms.includes("claude.approve"),
         history: perms.includes("activity.view"),
       },
       meId: u.id,
+      /** How this person uses Claude (Conta → Claude): which diagnose buttons the page shows. */
+      claude: { mode: (ai?.mode ?? null) as "subscription" | "api" | "both" | null, hasKey: !!ai?.hasKey },
     };
   });
 

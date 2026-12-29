@@ -104,6 +104,10 @@ const KIND_PT: Record<string, string> = {
   "oci.volume": "volume",
   "oci.bucket": "bucket",
   "oci.free_tier": "Always Free",
+  "azure.vm": "VM",
+  "azure.webapp": "app web",
+  "azure.function": "função",
+  "atlas.cluster": "cluster",
 };
 export const kindLabel = (kind: string) => KIND_PT[kind] ?? kind;
 
@@ -169,6 +173,9 @@ function ociStorageLine(kind: string, meta: Record<string, unknown>): string | n
   return null;
 }
 
+/** "M10 · MongoDB 8.0.4". */
+const atlasSize = (meta: Record<string, unknown>) => [meta.type, meta.version ? `MongoDB ${meta.version}` : null].filter(Boolean).join(" · ");
+
 /** One line under the resource name. Without metrics.view, only the state. */
 export function resourceDetail(r: ResourceLike, stats: Map<string, MetricStat> | undefined, withNumbers: boolean): string {
   const meta = (r.meta ?? {}) as Record<string, unknown>;
@@ -177,15 +184,20 @@ export function resourceDetail(r: ResourceLike, stats: Map<string, MetricStat> |
     if (r.kind === "supabase.project") return "pausado · plano free pausa após 7 dias sem uso";
     if (r.kind === "cloudflare.zone") return "Cloudflare pausada nesta zona";
     if (r.kind.startsWith("render.")) return meta.asleep ? "dormindo · plano free, acorda no próximo acesso" : "suspenso por você no Render";
+    if (r.kind === "azure.vm" && meta.billedWhileStopped) return "parada, mas o Azure continua cobrando: use Parar no portal para desalocar";
+    if (r.kind === "atlas.cluster") return meta.free ? "pausado · o Atlas pausa cluster grátis após 30 dias sem conexão" : "pausado no Atlas";
     return "parado";
   }
   if (r.kind === "supabase.project" && Array.isArray(meta.unhealthy) && meta.unhealthy.length) return `${(meta.unhealthy as string[]).join(", ")} com problema`;
   if (r.kind === "cloudflare.zone" && meta.state === "pending") return "aguardando apontar os nameservers";
   if (r.kind.startsWith("render.")) return renderLine(meta, stats, withNumbers);
+  if ((r.kind.startsWith("azure.") || r.kind === "atlas.cluster") && typeof meta.lastError === "string" && meta.lastError) return meta.lastError;
   const oci = ociStorageLine(r.kind, meta);
   if (oci !== null) return oci;
   if (!withNumbers || !stats) {
-    if (r.kind === "ec2.instance" || r.kind === "rds.instance") return String(meta.type ?? meta.class ?? meta.engine ?? "");
+    if (r.kind === "atlas.cluster") return atlasSize(meta);
+    if (r.kind === "azure.webapp" || r.kind === "azure.function") return String(meta.plan ?? "");
+    if (r.kind === "ec2.instance" || r.kind === "rds.instance" || r.kind === "azure.vm") return String(meta.type ?? meta.class ?? meta.engine ?? "");
     if (r.kind === "oci.instance") return ociShape(meta);
     if (r.kind === "lambda.function") return String(meta.runtime ?? "");
     if (r.kind === "cloudflare.r2_bucket") return "bucket R2";
@@ -213,12 +225,33 @@ export function resourceDetail(r: ResourceLike, stats: Map<string, MetricStat> |
       if (meta.alwaysFreeShape && cpu && cpu.avg < 20 && (!mem || mem.avg < 20)) parts.push("ociosa em 24 h: a Oracle pode recuperar máquina grátis parada 7 dias");
       break;
     }
+    case "azure.vm": {
+      const cpu = get("cpu.percent");
+      const mem = get("mem.percent");
+      if (cpu) parts.push(`CPU ${Math.round(cpu.last)}%`);
+      if (mem) parts.push(`memória ${Math.round(mem.last)}%`);
+      if (!parts.length) parts.push(String(meta.type ?? ""));
+      break;
+    }
+    case "atlas.cluster": {
+      const conns = get("db.connections");
+      const ops = get("db.ops_per_sec");
+      const cpu = get("cpu.percent");
+      if (cpu) parts.push(`CPU ${Math.round(cpu.last)}%`);
+      if (conns) parts.push(`${Math.round(conns.last)} conexões`);
+      if (ops) parts.push(`${num1(ops.last)} op/s`);
+      if (meta.quiet) parts.push("sem conexões recentes");
+      if (!parts.length) parts.push(atlasSize(meta));
+      break;
+    }
     case "lambda.function": {
       parts.push(`${compact(get("lambda.invocations")?.total ?? 0)} execuções/24 h`);
       const errs = get("lambda.errors")?.total ?? 0;
       if (errs) parts.push(`${compact(errs)} erros`);
       break;
     }
+    case "azure.webapp":
+    case "azure.function":
     case "elb.alb": {
       parts.push(`${compact(get("http.requests")?.total ?? 0)} req/24 h`);
       const e5 = get("http.5xx")?.total ?? 0;
@@ -277,9 +310,12 @@ export const SPARK_METRIC: Record<string, { names: string[]; mode: "sum" | "avg"
   supabase: { names: ["supabase.requests"], mode: "sum" },
   render: { names: ["render.requests"], mode: "sum" },
   oracle: { names: ["cpu.percent"], mode: "avg" },
+  azure: { names: ["cpu.percent"], mode: "avg" },
+  "mongodb-atlas": { names: ["db.connections"], mode: "avg" },
 };
 export const SPARK_FALLBACK: Record<string, { names: string[]; mode: "sum" | "avg" }> = {
   aws: { names: ["lambda.invocations", "http.requests"], mode: "sum" },
+  azure: { names: ["http.requests"], mode: "sum" },
   // Only R2 buckets (no zones): draw their operations.
   cloudflare: { names: ["r2.class_a", "r2.class_b"], mode: "sum" },
 };

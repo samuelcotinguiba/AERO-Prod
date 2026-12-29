@@ -13,6 +13,8 @@ import { createPushSender, normalizeSubject, vapidFromEnv } from "@aero/notify/p
 import { enqueueAutoDiagnoses, purgeDocSnippets, runQueuedDiagnoses } from "./ai";
 import { evaluateAlerts } from "./alerts";
 import { notifyIncident, runDigest } from "./notifications";
+import { runApprovedActions } from "./actions";
+import { warnExpiringTokens } from "./mcp-tokens";
 import { purgeArchivedCards } from "./board";
 import { runCalendarSync, scheduleCalendarSyncs } from "./calendar";
 import { runGithubSync, scheduleGithubSyncs } from "./github";
@@ -34,11 +36,23 @@ export function warnRedis(err: Error & { code?: string }) {
   lastRedisWarning = now;
   console.error(`[redis] sem conexão (${err.code ?? err.message}); tentando de novo a cada 10 s…`);
 }
+/** Drizzle wraps Postgres errors ("Failed query: …"); the real reason lives in err.cause. */
+function errText(err: Error): string {
+  const cause = (err as Error & { cause?: { message?: string; code?: string } }).cause;
+  const first = err.message.split("\n")[0] ?? "";
+  return cause?.message ? `${first.slice(0, 120)} → ${cause.code ? `[${cause.code}] ` : ""}${cause.message}` : err.message;
+}
 connection.on("error", warnRedis);
 connection.on("ready", () => {
   if (lastRedisWarning) console.log("[redis] conectado de novo");
   lastRedisWarning = 0;
 });
+
+/**
+ * Finished jobs kept per queue (BullMQ keeps all of them by default). The ticks alone make ~30 thousand jobs a day,
+ * and Redis never evicts: without this it fills up and collection and alerts stop.
+ */
+const KEEP = { removeOnComplete: { count: 1000 }, removeOnFail: { count: 1000 } };
 
 export const QUEUES = {
   collect: "collect",
@@ -74,10 +88,10 @@ const notifier = new Worker(
     if (job.name === "digest") return runDigest(db, job.data.frequency);
     if (job.name === "incident") return notifyIncident(db, job.data.incidentId, job.data.kind ?? "opened", sendPush);
   },
-  { connection, concurrency: 5 },
+  { connection, ...KEEP, concurrency: 5 },
 );
 notifier.on("error", warnRedis);
-notifier.on("failed", (job, err) => console.error(`[notify] job ${job?.id} failed:`, err.message));
+notifier.on("failed", (job, err) => console.error(`[notify] job ${job?.id} failed:`, errText(err)));
 
 // A tick every 15 s finds what is due (uptime: 30 s / 1 min / 5 min; clouds: 5–10 min) and fans out one job each.
 await collectQueue.upsertJobScheduler("collect-tick", { every: 15_000 }, { name: "tick", data: {} });
@@ -107,13 +121,13 @@ const worker = new Worker(
     if (job.name === "probe") return runCheck(db, job.data.resourceId);
     if (job.name === "rollup") return { buckets: await rollupMetrics(db, new Date(), job.data.backfill === true) };
     if (job.name === "prune") {
-      const [metrics, docs] = await Promise.all([pruneMetrics(db), purgeDocSnippets(db)]);
-      return { metrics, docSnippets: docs };
+      const [metrics, docs, tokens] = await Promise.all([pruneMetrics(db), purgeDocSnippets(db), warnExpiringTokens(db, sendPush)]);
+      return { metrics, docSnippets: docs, mcpTokensWarned: tokens };
     }
     if (job.name === "cards-purge") return purgeArchivedCards(db);
   },
   // Limit concurrency so targets and provider APIs aren't hammered.
-  { connection, concurrency: 10 },
+  { connection, ...KEEP, concurrency: 10 },
 );
 
 worker.on("error", warnRedis);
@@ -126,7 +140,7 @@ const alerter = new Worker(
     evaluateAlerts(db, (incidentId, kind) =>
       pushQueue.add("incident", { incidentId, kind }, { jobId: `push-${incidentId}-${kind}`, attempts: 3, backoff: { type: "exponential", delay: 5_000 }, removeOnComplete: 1000, removeOnFail: 1000 }),
     ),
-  { connection, concurrency: 1 },
+  { connection, ...KEEP, concurrency: 1 },
 );
 alerter.on("error", warnRedis);
 
@@ -134,11 +148,16 @@ alerter.on("error", warnRedis);
 // Automatic diagnosis (Parte 6b): every 30 s, critical incidents of people who turned it on go to the same queue.
 await aiQueue.upsertJobScheduler("ai-tick", { every: 5_000 }, { name: "diagnose", data: {} });
 await aiQueue.upsertJobScheduler("ai-auto", { every: 30_000 }, { name: "auto", data: {} });
-const aiWorker = new Worker(QUEUES.ai, async (job) => (job.name === "auto" ? enqueueAutoDiagnoses(db) : runQueuedDiagnoses(db)), { connection, concurrency: 1 });
+// Same 5 s tick: diagnoses, then actions a person approved (Parte 6c; only `approved` rows ever run).
+const aiWorker = new Worker(
+  QUEUES.ai,
+  async (job) => (job.name === "auto" ? enqueueAutoDiagnoses(db) : { diagnoses: await runQueuedDiagnoses(db, 2, sendPush), actions: await runApprovedActions(db, 3, {}, sendPush) }),
+  { connection, ...KEEP, concurrency: 1 },
+);
 aiWorker.on("error", warnRedis);
-aiWorker.on("failed", (job, err) => console.error(`[ai] job ${job?.id} failed:`, err.message));
-alerter.on("failed", (job, err) => console.error(`[alerts] job ${job?.id} failed:`, err.message));
-worker.on("failed", (job, err) => console.error(`[collect] job ${job?.id} failed:`, err.message));
+aiWorker.on("failed", (job, err) => console.error(`[ai] job ${job?.id} failed:`, errText(err)));
+alerter.on("failed", (job, err) => console.error(`[alerts] job ${job?.id} failed:`, errText(err)));
+worker.on("failed", (job, err) => console.error(`[collect] job ${job?.id} failed:`, errText(err)));
 console.log("worker up, listening on", Object.values(QUEUES).join(", "));
 
 const shutdown = async () => {

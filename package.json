@@ -21,7 +21,8 @@
     "env:check": "node scripts/env.mjs",
     "env:sync": "node scripts/env.mjs sync",
     "deploy:env": "node scripts/deploy-env.mjs",
-    "push:keys": "node scripts/push-keys.mjs"
+    "push:keys": "node scripts/push-keys.mjs",
+    "mcp:bridge": "node packages/mcp/scripts/build-bridge.mjs"
   },
   "packageManager": "npm@11.20.0",
   "devDependencies": {

@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node ../../packages/mcp/scripts/build-bridge.mjs",
     "dev": "next dev -p 3000",
+    "prebuild": "node ../../packages/mcp/scripts/build-bridge.mjs",
     "build": "next build",
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit"

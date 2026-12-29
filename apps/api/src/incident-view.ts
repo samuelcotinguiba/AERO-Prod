@@ -29,6 +29,8 @@ const METRICS: Record<string, MetricSpec> = {
   "lambda.invocations": { name: "lambda.invocations", label: "Execuções", unit: "", mode: "sum" },
   "http.5xx": { name: "http.5xx", label: "Erros 5xx", unit: "", mode: "sum" },
   "http.requests": { name: "http.requests", label: "Requisições", unit: "req", mode: "sum" },
+  "http.response_ms": { name: "http.response_ms", label: "Tempo de resposta", unit: "ms", mode: "avg" },
+  "db.ops_per_sec": { name: "db.ops_per_sec", label: "Operações por segundo", unit: "op/s", mode: "avg" },
   "cf.requests": { name: "cf.requests", label: "Requisições", unit: "req", mode: "sum" },
   "cf.errors_5xx": { name: "cf.errors_5xx", label: "Erros 5xx na borda", unit: "", mode: "sum" },
   "r2.class_b": { name: "r2.class_b", label: "Leituras (Classe B)", unit: "", mode: "sum" },
@@ -47,6 +49,10 @@ const KEY_METRIC: Record<string, string> = {
   "cloudflare.zone": "cf.requests",
   "cloudflare.r2_bucket": "r2.class_b",
   "supabase.project": "supabase.requests",
+  "azure.vm": "cpu.percent",
+  "azure.webapp": "http.5xx",
+  "azure.function": "http.5xx",
+  "atlas.cluster": "db.connections",
 };
 
 /**
@@ -202,6 +208,24 @@ export function resourceFacts(kind: string, region: string | null, meta: Record<
   } else if (kind === "cloudflare.r2_bucket") {
     add("Tamanho", typeof m.sizeBytes === "number" ? bytesPt(m.sizeBytes) : null);
     add("Objetos", typeof m.objects === "number" ? compact(m.objects) : null);
+  } else if (kind.startsWith("azure.")) {
+    add("Tamanho", m.type);
+    add("Plano", m.plan);
+    add("Sistema", m.os);
+    add("Estado no Azure", m.state);
+    add("Grupo de recursos", m.group);
+    add("Motivo", m.lastError);
+    const url = safeHttps(m.url);
+    if (url) links.push({ label: "Abrir o site", href: url });
+  } else if (kind === "atlas.cluster") {
+    add("Tamanho", m.type);
+    add("MongoDB", m.version);
+    add("Projeto", m.project);
+    add("Nós", m.nodes);
+    add("Disco", typeof m.diskGb === "number" ? `${m.diskGb} GB` : null);
+    add("Estado no Atlas", m.state);
+    add("Motivo", m.lastError);
+    if (typeof m.projectId === "string" && /^[a-f0-9]{24}$/.test(m.projectId)) links.push({ label: "Abrir no Atlas", href: `https://cloud.mongodb.com/v2/${m.projectId}#/clusters` });
   } else {
     // AWS: instance type / class / engine / runtime / state.
     add("Classe", m.type ?? m.class);

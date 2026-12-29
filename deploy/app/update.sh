@@ -16,7 +16,13 @@ echo "▸ Migrações do banco…"
 docker compose run --rm migrate
 
 echo "▸ Subindo…"
-docker compose up -d --remove-orphans
+if ! docker compose up -d --remove-orphans --wait --wait-timeout 180; then
+  docker compose ps -a --format "table {{.Service}}\t{{.Status}}"
+  echo "ATENÇÃO: algum serviço não ficou saudável. Veja o motivo com: docker compose logs --tail 50 api web worker"
+  exit 1
+fi
 docker image prune -f >/dev/null
+# Sem isto, cada atualização deixa centenas de MB de restos de montagem, até encher o disco da VM.
+docker builder prune -f --filter until=168h >/dev/null
 docker compose ps --format "table {{.Service}}\t{{.Status}}"
 echo "Pronto: https://$(grep -E '^AERO_HOST=' .env | cut -d= -f2-)"

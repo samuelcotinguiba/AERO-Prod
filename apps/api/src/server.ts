@@ -3,10 +3,11 @@ import cors from "@fastify/cors";
 import Fastify from "fastify";
 import { createDb } from "@aero/db";
 import { createAuth, enabledSocialProviders } from "./auth";
-import { createHash } from "node:crypto";
-import { clientIp, createLimiter, kindOf } from "./rate-limit";
+import { clientIp, createLimiter, kindOf, limitKey } from "./rate-limit";
 import { registerAiRoutes } from "./routes/ai";
 import { registerDiagnosisRoutes } from "./routes/diagnosis";
+import { registerActionRoutes } from "./routes/actions";
+import { registerMcpRoutes } from "./routes/mcp";
 import { registerAlertRoutes } from "./routes/alerts";
 import { registerBoardRoutes } from "./routes/board";
 import { registerCalendarRoutes } from "./routes/calendar";
@@ -40,12 +41,9 @@ const limiter = createLimiter({ read: Number(process.env.RATE_LIMIT_API_PER_MIN)
 app.addHook("onRequest", async (request, reply) => {
   const url = request.url;
   if (!url.startsWith("/api/") || url.startsWith("/api/auth/")) return;
-  const ip = clientIp(request.ip, request.headers["x-forwarded-for"]);
-  // Pages rendered by the web server call from this machine with no client IP: count them per session.
-  const local = ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1";
-  const session = /better-auth\.session_token=([^;]+)/.exec(String(request.headers.cookie ?? ""))?.[1];
-  const key = local && session ? `ssr:${createHash("sha256").update(session).digest("hex").slice(0, 16)}` : ip;
-  const v = limiter.hit(key, kindOf(request.method));
+  const key = limitKey(request.ip, request.headers["x-forwarded-for"], request.headers.cookie);
+  // MCP calls are all POSTs but only read (propose_action just saves a suggestion): count them as reads.
+  const v = limiter.hit(key, url.startsWith("/api/mcp") ? "read" : kindOf(request.method));
   if (!v.ok) {
     reply.header("retry-after", String(v.retryAfter));
     return reply.status(429).send({ error: "RATE_LIMITED", message: `Muitas requisições seguidas. Tente de novo em ${v.retryAfter} s.` });
@@ -71,6 +69,9 @@ app.route({
     const url = new URL(request.url, `http://${request.headers.host}`);
     const headers = new Headers();
     for (const [k, v] of Object.entries(request.headers)) if (v) headers.append(k, String(v));
+    // One address only: with the whole chain ("client, caddy") Better Auth can't tell the client and puts
+    // everyone in one login limit, so five wrong passwords from a stranger would lock everybody out.
+    headers.set("x-forwarded-for", clientIp(request.ip, request.headers["x-forwarded-for"]));
     const res = await auth.handler(
       new Request(url, {
         method: request.method,
@@ -97,6 +98,8 @@ registerIntegrationRoutes(app, db, auth);
 registerAlertRoutes(app, db, auth);
 registerAiRoutes(app, db, auth);
 registerDiagnosisRoutes(app, db, auth);
+registerActionRoutes(app, db, auth);
+registerMcpRoutes(app, db, auth);
 registerIncidentRoutes(app, db, auth);
 registerResourceRoutes(app, db, auth);
 registerCalendarRoutes(app, db, auth);

@@ -6,7 +6,7 @@ import { Field, FormError, PasswordField } from "@/components/auth/fields";
 import { Sheet } from "@/components/sites/sheet";
 import { StatusDot } from "@/components/status";
 import { ApiError } from "@/lib/api";
-import { CLOUD_PROVIDERS, type CloudIntegration, type CloudProvider, type ProbePreview } from "@/lib/integrations";
+import { CLOUD_PROVIDERS, type CloudIntegration, type CloudProvider, type CredentialField, type ProbePreview } from "@/lib/integrations";
 import { integrationsApi } from "@/lib/integrations-client";
 
 const message = (e: unknown, fallback: string) => (e instanceof ApiError && e.message && e.message !== e.code ? e.message : fallback);
@@ -169,35 +169,7 @@ export function ConnectSheet({
 
         <FormError message={error} />
 
-        {info.fields.map((f) =>
-          f.multiline ? (
-            <MultilineField key={f.key} label={f.label} hint={f.hint} secret={f.secret} value={creds[f.key] ?? ""} placeholder={f.placeholder} onChange={(v) => set(f.key, v)} />
-          ) : f.secret ? (
-            <PasswordField
-              key={f.key}
-              label={f.label}
-              value={creds[f.key] ?? ""}
-              onChange={(e) => set(f.key, e.target.value)}
-              placeholder={f.placeholder}
-              autoComplete="off"
-              spellCheck={false}
-              className="h-full w-full min-w-0 bg-transparent font-mono text-[13px] text-ink placeholder:text-ink-faint focus:outline-none"
-            />
-          ) : (
-            <Field
-              key={f.key}
-              label={f.label}
-              hint={f.hint ? <span className="font-mono text-[10px] text-ink-faint">{f.hint}</span> : undefined}
-              value={creds[f.key] ?? ""}
-              onChange={(e) => set(f.key, e.target.value)}
-              placeholder={f.placeholder}
-              autoComplete="off"
-              spellCheck={false}
-              autoCapitalize="off"
-              className="h-full w-full min-w-0 bg-transparent font-mono text-[13px] text-ink placeholder:text-ink-faint focus:outline-none"
-            />
-          ),
-        )}
+        <CredentialInputs fields={info.fields} creds={creds} set={set} />
         {!replacing ? <Field label="Nome (opcional)" value={name} onChange={(e) => setName(e.target.value)} placeholder={`${info.name} · conta principal`} maxLength={60} /> : null}
 
         {preview ? (
@@ -252,6 +224,43 @@ export function ConnectSheet({
         ) : null}
       </div>
     </Sheet>
+  );
+}
+
+/** The credential fields of a provider (also used for the write key of Claude actions). */
+export function CredentialInputs({ fields, creds, set }: { fields: readonly CredentialField[]; creds: Record<string, string>; set: (key: string, value: string) => void }) {
+  return (
+    <>
+      {fields.map((f) =>
+      f.multiline ? (
+        <MultilineField key={f.key} label={f.label} hint={f.hint} secret={f.secret} value={creds[f.key] ?? ""} placeholder={f.placeholder} onChange={(v) => set(f.key, v)} />
+      ) : f.secret ? (
+        <PasswordField
+          key={f.key}
+          label={f.label}
+          value={creds[f.key] ?? ""}
+          onChange={(e) => set(f.key, e.target.value)}
+          placeholder={f.placeholder}
+          autoComplete="off"
+          spellCheck={false}
+          className="h-full w-full min-w-0 bg-transparent font-mono text-[13px] text-ink placeholder:text-ink-faint focus:outline-none"
+        />
+      ) : (
+        <Field
+          key={f.key}
+          label={f.label}
+          hint={f.hint ? <span className="font-mono text-[10px] text-ink-faint">{f.hint}</span> : undefined}
+          value={creds[f.key] ?? ""}
+          onChange={(e) => set(f.key, e.target.value)}
+          placeholder={f.placeholder}
+          autoComplete="off"
+          spellCheck={false}
+          autoCapitalize="off"
+          className="h-full w-full min-w-0 bg-transparent font-mono text-[13px] text-ink placeholder:text-ink-faint focus:outline-none"
+        />
+      ),
+    )}
+    </>
   );
 }
 

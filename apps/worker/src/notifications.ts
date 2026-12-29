@@ -5,8 +5,8 @@
  */
 import { and, count, eq, gte, inArray, sql } from "drizzle-orm";
 import { schema, type Db } from "@aero/db";
-import { buildDigest, pushRecipients, type Digest, type NotificationPref, type Person, type Severity, type SiteStats } from "@aero/notify";
-import { pushFor, type PushPayload } from "@aero/notify/alerts";
+import { approvalRecipients, buildDigest, pushRecipients, type Digest, type NotificationPref, type Person, type Severity, type SiteStats } from "@aero/notify";
+import { pushFor, pushForProposal, type PushPayload } from "@aero/notify/alerts";
 import { sendMail } from "@aero/notify/mailer";
 import { logPush, type PushSender } from "@aero/notify/push";
 import type { Permission, Role } from "@aero/permissions";
@@ -63,6 +63,18 @@ export async function notifyIncident(db: Db, incidentId: string, kind: "opened" 
   const subs = await db.select().from(pushSubscriptions).where(inArray(pushSubscriptions.userId, recipients));
   const payload = pushFor(kind, { id: inc.id, title: inc.title, severity: inc.severity as Severity }, siteRows.map((s) => s.name).join(", "), siteRows[0]!.id);
   return { recipients, sent: await deliver(db, subs, payload, send) };
+}
+
+/** "Claude sugere" (Parte 6c): one push per incident to the people who may approve on its site. */
+export async function notifyActionProposed(db: Db, inc: { id: string; siteId: string; severity: string }, proposals: readonly { label: string; resourceName: string }[], send: PushSender = logPush) {
+  if (!proposals.length) return { recipients: [] as string[], sent: 0 };
+  const [site] = await db.select({ id: sites.id, organizationId: sites.organizationId, name: sites.name }).from(sites).where(eq(sites.id, inc.siteId));
+  if (!site) return { recipients: [] as string[], sent: 0 };
+  const people = await peopleForSites(db, [site]);
+  const recipients = approvalRecipients(people, { siteId: site.id, organizationId: site.organizationId });
+  if (!recipients.length) return { recipients, sent: 0 };
+  const subs = await db.select().from(pushSubscriptions).where(inArray(pushSubscriptions.userId, recipients));
+  return { recipients, sent: await deliver(db, subs, pushForProposal({ id: inc.id, severity: inc.severity as Severity }, site.name, proposals), send) };
 }
 
 /** Sends to each subscription; ones the browser dropped (404/410) are deleted. Returns how many went out. */

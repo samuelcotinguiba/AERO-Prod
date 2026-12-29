@@ -29,6 +29,12 @@ echo "▸ Conferindo o destino…"
 users="$(echo 'select count(*) from public."user";' | psql_ "$DST")" || { echo "Não consegui entrar no banco novo (túnel aberto? migrações aplicadas?)"; exit 1; }
 [[ "$users" == "0" ]] || { echo "O banco novo já tem $users usuário(s): nada foi feito. A cópia só roda num banco vazio."; exit 1; }
 
+# Origem e destino precisam ter a mesma estrutura: numa origem atrasada, a cópia apagaria o que as migrações novas gravaram.
+mig="select count(*) from drizzle.__drizzle_migrations;"
+ma="$(echo "$mig" | psql_ "$SRC")" || { echo "Não consegui ler as migrações da origem."; exit 1; }
+mb="$(echo "$mig" | psql_ "$DST")"
+[[ "$ma" == "$mb" ]] || { echo "Origem com $ma migrações, destino com $mb: nada foi feito. Atualize a origem (npm run db:migrate no Mac) e, no destino, rode a migração da mesma versão do código."; exit 1; }
+
 dir="$(mktemp -d)"; chmod 700 "$dir"; trap 'rm -rf "$dir"' EXIT
 echo "▸ Lendo os dados da origem (só dados; a estrutura vem das migrações)…"
 docker run --rm -e URL="$SRC" -v "$dir:/out" "$IMAGE" sh -c \

@@ -121,3 +121,8 @@ Canal opcional, por pessoa, em **Conta → Agenda**. É grátis: a API do Google
 - **Permissões:** os sites e as permissões são relidos a cada rodada (`incidents.view`, `board.view`). Quem perde o acesso perde também os eventos daquele site.
 
 **Diagnóstico:** `npm run status -w @aero/db -- --agenda` (estado, última sincronização, eventos escritos; nunca o token).
+
+## "Claude sugere" (08/12, Parte 6c)
+
+Quando um diagnóstico do Claude propõe uma ação (ex.: reiniciar o serviço no Render), vai **um push por incidente** para quem tem **"Aprovar ações"** e **"Receber notificações"** naquele site, com o push ligado. A severidade mínima escolhida não filtra esse aviso, porque é uma pergunta para você. Tocar abre o incidente; **aprovar é sempre na tela**, com confirmação.
+

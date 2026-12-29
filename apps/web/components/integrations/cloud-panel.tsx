@@ -6,12 +6,9 @@ import { StatusDot, StatusPill } from "@/components/status";
 import { ApiError, relativeTime } from "@/lib/api";
 import { CLOUD_PROVIDERS, POLL_CHOICES, fmtMoney, pollEstimate, pollPhrase, type CloudIntegration, type CloudProvider, type SiteIntegrationsView } from "@/lib/integrations";
 import { integrationsApi } from "@/lib/integrations-client";
+import { ActionsBlock } from "./actions-block";
 import { ConnectSheet, Switch } from "./connect-sheet";
 
-const SOON = [
-  { id: "azure", name: "Azure", monogram: "AZ" },
-  { id: "mongodb-atlas", name: "MongoDB Atlas", monogram: "MD" },
-] as const;
 const SHOWN = 8;
 
 /** What a faster poll changes, per provider (status sooner; metrics keep their own pace). */
@@ -21,6 +18,8 @@ const POLL_HINT: Record<CloudProvider, string> = {
   supabase: "Mais rápido avisa antes se um serviço do projeto cair; as requisições chegam por hora.",
   render: "Mais rápido avisa antes de queda e de deploy que falhou. Não acorda o serviço: o Aero só fala com a API do Render.",
   oracle: "Mais rápido só atualiza o estado antes: as métricas chegam em blocos de 5 min, e o Monitoring é grátis no Always Free.",
+  azure: "Mais rápido só atualiza o estado antes: as métricas chegam em blocos de 5 min.",
+  "mongodb-atlas": "Mais rápido avisa antes se o cluster ficar sem primário ou parar de enviar métricas. O Aero não se conecta ao banco.",
 };
 
 function IntegrationBlock({
@@ -177,6 +176,8 @@ function IntegrationBlock({
         </div>
       ) : null}
 
+      {i.manageable && i.actions ? <ActionsBlock i={i} siteId={siteId} onChanged={onChanged} notify={notify} /> : null}
+
       {i.manageable ? (
         <div className="flex flex-wrap items-center gap-2">
           {i.connectedHere ? (
@@ -279,15 +280,6 @@ export function CloudPanel({ siteId, siteName }: { siteId: string; siteName: str
             </button>
           );
         })}
-        {SOON.map((p) => (
-          <div key={p.id} className="tile flex w-44 shrink-0 snap-start items-center gap-2.5 p-3 opacity-55" aria-label={`${p.name}: em breve`}>
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] border border-line font-mono text-[11px] font-semibold text-ink-soft">{p.monogram}</span>
-            <span className="min-w-0">
-              <span className="block truncate text-[13px] font-medium text-ink">{p.name}</span>
-              <span className="block font-mono text-[10px] text-ink-faint">Em breve</span>
-            </span>
-          </div>
-        ))}
       </section>
 
       {toast ? (

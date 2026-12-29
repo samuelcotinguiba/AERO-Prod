@@ -20,7 +20,7 @@ Tudo grátis, em duas máquinas virtuais (VMs) da sua conta Oracle:
 - **E-mail:** por um Gmail com senha de app (chega para qualquer pessoa, até 500 por dia).
 - **Banco:** a VM do banco não aceita nenhuma conexão da internet. Só a VM do app entra, com TLS e senha.
 - **Segredos:** os arquivos `.env` de produção são gerados no seu Mac (`npm run deploy:env`), copiados por `scp` e nunca vão para o GitHub.
-- **Ensaiado no Mac em 06/12:** imagem ARM, banco com TLS, migrações, cópia dos dados (todas as tabelas conferidas), app atrás do Caddy com HTTPS, login, backup e restauração.
+- **Ensaiado no Mac em 06/12:** imagem ARM, banco com TLS, migrações, cópia dos dados (todas as tabelas conferidas), app atrás do Caddy com HTTPS, login, backup e restauração. Repetido em 28/12 com a versão atual.
 
 Tempo estimado: 1 a 2 horas na primeira vez.
 
@@ -157,11 +157,12 @@ ssh aero-app 'bash -s' < deploy/app/setup.sh
 ## 7. Copiar os dados do Supabase
 No Mac:
 1. **Pare o `npm run dev`**, para ninguém gravar no Supabase durante a cópia.
-2. Num terminal, abra o túnel até o banco novo e deixe aberto:
+2. Atualize a estrutura do Supabase com `npm run db:migrate`. Os dois bancos precisam ter as mesmas migrações; se não tiverem, o script para sem copiar nada.
+3. Num terminal, abra o túnel até o banco novo e deixe aberto:
    ```bash
    ssh -N -L 15432:IP_PRIVADO_DO_BANCO:5432 aero-app
    ```
-3. Noutro terminal:
+4. Noutro terminal:
    ```bash
    bash deploy/import-supabase.sh
    ```
@@ -178,7 +179,7 @@ Abra `https://SEU-NOME.duckdns.org`. Na primeira visita, o Caddy pode levar uns 
 1. No Mac, faça o commit e o push.
 2. Na VM, rode `./update.sh`.
 
-O script segue esta ordem: baixa o código, monta a imagem, aplica as migrações e só então reinicia. Se a migração falhar, a versão anterior continua no ar.
+O script segue esta ordem: baixa o código, monta a imagem, aplica as migrações e só então reinicia. Se a migração falhar, a versão anterior continua no ar. No fim, ele espera web e API responderem e avisa se alguma não ficou saudável.
 
 ---
 
@@ -186,6 +187,7 @@ O script segue esta ordem: baixa o código, monta a imagem, aplica as migraçõe
 - [ ] **Login com Google/GitHub** (se usar): no Google Cloud Console, acrescente as URIs de redirecionamento `https://SEU-NOME.duckdns.org/api/auth/callback/google` e `…/api/calendar/google/callback`. No GitHub OAuth App, troque a *callback URL*.
 - [ ] **Push no celular:** abra o novo endereço no celular, instale o app de novo e ligue as notificações. A inscrição é por endereço.
 - [ ] **E-mail:** peça "esqueci a senha" com um e-mail que não seja o seu, para conferir o Gmail.
+- [ ] **MongoDB Atlas** (se usar): acrescente o IP público da `aero-app` na API Access List da conta de serviço.
 - [ ] **Monitorar a própria Oracle:** em Integrações → Oracle Cloud, conecte a conta (usuário só leitura, `docs/conectores.md`). O Aero mostra as duas VMs, os discos, o bucket e o **Uso do Always Free**.
 - [ ] **Máquina ociosa:** a Oracle pode recuperar VM Always Free parada por 7 dias, isto é, com CPU, rede e memória abaixo de 20%. A integração Oracle avisa quando a VM fica abaixo disso. Fique de olho na `aero-db`, que trabalha pouco.
 - [ ] **Desenvolvimento no Mac:** aponte o `DATABASE_URL` do `.env` local de volta para o Docker local (`postgres://aero:aero@localhost:5433/aero`). Se continuar no Supabase, o `npm run dev` coleta e alerta em dobro.
