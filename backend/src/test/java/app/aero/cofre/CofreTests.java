@@ -61,6 +61,24 @@ class CofreTests {
 					Base64.getEncoder().encodeToString("segredo-muito-reservado".getBytes(UTF_8)));
 	}
 
+	/** A ordem é iv.tag.texto, como no Node; o Java devolveria a tag no fim. */
+	@Test
+	void deveGravarIvDe12BytesETagDe16() {
+		var envelope = cofre.lacrar("segredo", CONTEXTO);
+		var base64 = Base64.getDecoder();
+		// A chave do segredo tem 32 bytes, e o GCM não muda o tamanho do que cifra.
+		var chave = envelope.wrappedKey().split("\\.");
+		var dados = envelope.data().split("\\.");
+
+		assertThat(List.of(chave, dados)).allSatisfy(partes -> {
+			assertThat(partes).hasSize(3);
+			assertThat(base64.decode(partes[0])).hasSize(12);
+			assertThat(base64.decode(partes[1])).hasSize(16);
+		});
+		assertThat(base64.decode(chave[2])).hasSize(32);
+		assertThat(base64.decode(dados[2])).hasSize("\"segredo\"".length());
+	}
+
 	@Test
 	void deveUsarUmaChaveEUmIvNovosACadaVez() {
 		var um = cofre.lacrar("x", CONTEXTO);
