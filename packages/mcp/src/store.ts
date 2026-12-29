@@ -22,6 +22,8 @@ const resourceCols = {
   status: resources.status,
   meta: resources.meta,
   lastCheckAt: resources.lastCheckAt,
+  syncedAt: integrations.lastSyncAt,
+  syncError: integrations.lastError,
   siteIds: sitesOf,
 };
 
@@ -61,15 +63,16 @@ export function drizzleStore(db: Db): Store {
     },
 
     async resources(scope: Scope, filter, offset, limit) {
-      if (!scope.siteIds.length) return [];
+      if (!scope.siteIds.length || !scope.organizationIds.length) return [];
       const rows = await db
         .select(resourceCols)
         .from(resources)
         .innerJoin(integrations, eq(integrations.id, resources.integrationId))
         .where(
           and(
-            eq(resources.organizationId, scope.organizationId),
-            sql`exists (select 1 from ${siteResources} where ${siteResources.resourceId} = ${resources.id} and ${inArray(siteResources.siteId, [...scope.siteIds])})`,
+            inArray(resources.organizationId, [...scope.organizationIds]),
+            sql`exists (select 1 from ${siteResources} where ${siteResources.resourceId} = ${resources.id} and ${inArray(siteResources.siteId, filter.siteId ? [filter.siteId] : [...scope.siteIds])})`,
+            filter.name ? sql`${resources.name} ilike ${`%${filter.name.replace(/[\\%_]/g, (c) => `\\${c}`)}%`}` : undefined,
             filter.provider ? sql`${integrations.provider}::text = ${filter.provider}` : undefined,
             filter.status ? sql`${resources.status}::text = ${filter.status}` : undefined,
             filter.kind ? eq(resources.kind, filter.kind) : undefined,
@@ -120,7 +123,7 @@ export function drizzleStore(db: Db): Store {
         .from(events)
         .where(
           and(
-            eq(events.organizationId, scope.organizationId),
+            inArray(events.organizationId, [...scope.organizationIds]),
             gte(events.ts, since),
             resourceId ? eq(events.resourceId, resourceId) : undefined,
             sql`exists (select 1 from ${siteResources} where ${siteResources.resourceId} = ${events.resourceId} and ${inArray(siteResources.siteId, [...scope.siteIds])})`,
@@ -166,7 +169,7 @@ export function drizzleStore(db: Db): Store {
           siteIds: sql<string[]>`coalesce((select array_agg(distinct ${siteResources.siteId}::text) from ${siteResources} inner join ${resources} on ${resources.id} = ${siteResources.resourceId} where ${resources.integrationId} = ${integrations.id}), '{}')`,
         })
         .from(integrations)
-        .where(and(eq(integrations.organizationId, scope.organizationId), sql`${integrations.meta} ? 'cost'`));
+        .where(and(inArray(integrations.organizationId, [...scope.organizationIds]), sql`${integrations.meta} ? 'cost'`));
       return rows.map(({ meta, ...r }) => ({ ...r, cost: ((meta ?? {}) as { cost?: CostRow["cost"] }).cost ?? null }));
     },
   };

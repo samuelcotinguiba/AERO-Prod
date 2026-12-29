@@ -29,3 +29,6 @@ coverage/
 # Deploy: certificados do banco gerados na VM
 deploy/db/certs/
 .logs/
+
+# Ponte MCP do Claude Desktop (gerada por npm run mcp:bridge)
+apps/web/public/aero-mcp.mjs

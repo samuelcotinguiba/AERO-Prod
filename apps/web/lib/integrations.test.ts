@@ -48,6 +48,9 @@ describe("real cost", () => {
     expect(cloudCost(costs, new Set(["saas"]))).toEqual({ amount: 25.5, forecast: null, currency: "USD", accounts: 2 });
     expect(cloudCost(costs, new Set(["loja"]))).toMatchObject({ amount: 5.5, accounts: 1 });
     expect(cloudCost(costs, new Set(["blog"]))).toBeNull();
+    // Reais are never added to dollars.
+    const brl = { ...costs[0]!, integrationId: "az", siteIds: ["saas"], cost: { ...costs[0]!.cost, currency: "BRL", monthToDate: 100 } };
+    expect(cloudCost([brl, ...costs], new Set(["saas"]))).toMatchObject({ amount: 25.5, currency: "USD", accounts: 2, others: [{ currency: "BRL", amount: 100 }] });
   });
 });
 
@@ -56,10 +59,16 @@ describe("poll choices on screen", () => {
     const { POLL_INTERVALS } = await import("@aero/connectors/cloud");
     expect(POLL_CHOICES.map((c) => c.value)).toEqual([...POLL_INTERVALS]);
     expect(pollLabel(600)).toBe("10 min");
-  });
+  }, 20_000); // loads the cloud SDKs: slow on a busy machine
 });
 
 describe("what each poll interval costs", () => {
+  it("Azure is free up to 1 million metric calls a month, then US$ 0.01 per 1,000", () => {
+    expect(pollEstimate("azure", 300, { azureMetricCalls: 10 }).short).toBe("grátis"); // 86,400 calls
+    // 200 calls × 8,640 reads = 1,728,000 → 728,000 paid.
+    expect(pollEstimate("azure", 300, { azureMetricCalls: 200 }).usd).toBeCloseTo(7.28, 2);
+    expect(pollEstimate("azure", 0, { azureMetricCalls: 200 }).usd).toBe(0);
+  });
   it("AWS: CloudWatch per 5-min window at most + Cost Explorer every 12 h at most", () => {
     const u = { cloudwatchMetrics: 30, costExplorerRequests: 1 };
     const five = pollEstimate("aws", 300, u);

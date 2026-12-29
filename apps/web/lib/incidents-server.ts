@@ -19,7 +19,7 @@ interface ApiIncident {
   hasDiagnosis: boolean;
 }
 
-export const PROVIDER_NAME: Record<string, string> = { aws: "AWS", cloudflare: "Cloudflare", supabase: "Supabase", http: "Uptime HTTP", render: "Render", azure: "Azure", "mongodb-atlas": "MongoDB Atlas" };
+export const PROVIDER_NAME: Record<string, string> = { aws: "AWS", cloudflare: "Cloudflare", supabase: "Supabase", http: "Uptime HTTP", render: "Render", oracle: "Oracle Cloud", azure: "Azure", "mongodb-atlas": "MongoDB Atlas" };
 
 export function duration(fromIso: string, toIso: string | null, now = Date.now()): string {
   const min = Math.max(0, Math.round(((toIso ? new Date(toIso).getTime() : now) - new Date(fromIso).getTime()) / 60_000));
@@ -78,8 +78,8 @@ export async function getIncidents(filter: IncidentFilter = {}): Promise<Inciden
 export interface IncidentDiagnosis {
   id: string;
   status: "queued" | "running" | "done" | "failed";
-  /** auto = the worker asked for it when the critical incident opened (Parte 6b). */
-  kind: "manual" | "auto";
+  /** auto = the worker asked for it when the critical incident opened (Parte 6b); mcp = made in Claude Code on the subscription. */
+  kind: "manual" | "auto" | "mcp";
   result: {
     summary: string;
     probableCause: string;
@@ -159,6 +159,8 @@ export interface IncidentDetail {
   actions: IncidentAction[];
   can: { manage: boolean; comment: boolean; ask: boolean; approve: boolean; history: boolean };
   meId: string;
+  /** How this person uses Claude: null = not chosen yet. */
+  claude: { mode: "subscription" | "api" | "both" | null; hasKey: boolean };
 }
 
 /** One incident's page data; null when it doesn't exist or the person can't see it. */

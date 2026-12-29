@@ -1,25 +1,26 @@
 /**
  * Claude settings, per person (each account uses its own Anthropic key — decisões 30/11):
  *  - GET    /api/me/ai        settings, whether a key is saved (hint only), the month's spend, data for estimates;
- *  - PUT    /api/me/ai        model, effort, docs search, automatic diagnosis, monthly cap;
+ *  - PUT    /api/me/ai        how Claude is used (mode), model, effort, docs search, automatic diagnosis, monthly cap;
  *  - PUT    /api/me/ai/key    save the key (shape check, encrypted with @aero/crypto, never returned);
  *  - DELETE /api/me/ai/key    forget the key.
  * Diagnosis itself is the next step (Parte 6); these settings are what it will read.
  */
-import { and, eq, gte, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { schema, type Db } from "@aero/db";
-import { AUTO_MODES, BUDGET_LIMITS, EFFORT_IDS, MAX_SEARCHES, MODEL_IDS, checkApiKey } from "@aero/ai";
+import { AI_MODES, AUTO_MODES, BUDGET_LIMITS, EFFORT_IDS, MAX_SEARCHES, MODEL_IDS, checkApiKey } from "@aero/ai";
 import { encryptSecret, loadMasterKeys, secretContext } from "@aero/crypto";
 import type { Auth } from "../auth";
 import { sessionHelpers } from "../session";
 import { accessFor } from "./me";
 
-const { aiSettings, aiUsage, incidents, activityLog } = schema;
+const { aiSettings, aiUsage, aiDiagnoses, incidents, activityLog, mcpTokens } = schema;
 
 export const settingsBody = z
   .object({
+    mode: z.enum(AI_MODES),
     model: z.enum(MODEL_IDS),
     effort: z.enum(EFFORT_IDS),
     webSearch: z.boolean(),
@@ -44,7 +45,8 @@ export function registerAiRoutes(app: FastifyInstance, db: Db, auth: Auth) {
     if (!u) return;
     const access = await accessFor(db, u.id);
     const askSites = access.filter((a) => a.permissions.includes("claude.ask")).map((a) => a.siteId);
-    const [[row], [month], [critical]] = await Promise.all([
+    const now = new Date();
+    const [[row], [month], [critical], tokens, [viaSub]] = await Promise.all([
       db.select().from(aiSettings).where(eq(aiSettings.userId, u.id)),
       db
         .select({ spent: sql<number>`coalesce(sum(${aiUsage.costUsd}), 0)::float`, calls: sql<number>`count(*)::int` })
@@ -56,8 +58,19 @@ export function registerAiRoutes(app: FastifyInstance, db: Db, auth: Auth) {
             .from(incidents)
             .where(and(inArray(incidents.siteId, askSites), eq(incidents.severity, "critical"), gte(incidents.openedAt, new Date(Date.now() - 30 * 86_400_000))))
         : Promise.resolve([{ n: 0 }]),
+      db
+        .select({ lastUsedAt: mcpTokens.lastUsedAt, lastClient: mcpTokens.lastClient })
+        .from(mcpTokens)
+        .where(and(eq(mcpTokens.userId, u.id), isNull(mcpTokens.revokedAt), or(isNull(mcpTokens.expiresAt), gt(mcpTokens.expiresAt, now))))
+        .orderBy(sql`${mcpTokens.lastUsedAt} desc nulls last`, desc(mcpTokens.createdAt)),
+      db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(aiDiagnoses)
+        .where(and(eq(aiDiagnoses.requestedBy, u.id), eq(aiDiagnoses.kind, "mcp"), gte(aiDiagnoses.createdAt, monthStart(now)))),
     ]);
     return {
+      /** Null until the person chooses (the screen then shows the choice first). */
+      mode: (row?.mode ?? null) as (typeof AI_MODES)[number] | null,
       settings: {
         model: row?.model ?? "claude-opus-5-5",
         effort: row?.effort ?? "medium",
@@ -72,6 +85,13 @@ export function registerAiRoutes(app: FastifyInstance, db: Db, auth: Auth) {
       criticalLast30d: critical?.n ?? 0,
       canAsk: askSites.length > 0,
       sites: access.filter((a) => a.permissions.includes("claude.ask")).length,
+      // The subscription side: what Aero can see of it (never how much of the plan's limit is left).
+      subscription: {
+        tokens: tokens.length,
+        lastUsedAt: tokens[0]?.lastUsedAt?.toISOString() ?? null,
+        lastClient: tokens[0]?.lastUsedAt ? tokens[0].lastClient : null,
+        diagnosesThisMonth: viaSub?.n ?? 0,
+      },
     };
   });
 

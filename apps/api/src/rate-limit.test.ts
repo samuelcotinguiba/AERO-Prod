@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clientIp, createLimiter, kindOf } from "./rate-limit";
+import { clientIp, createLimiter, kindOf, limitKey } from "./rate-limit";
 
 describe("createLimiter", () => {
   it("lets the limit through, blocks the next one, and tells when to retry", () => {
@@ -44,5 +44,19 @@ describe("kindOf / clientIp", () => {
     expect(clientIp("::ffff:10.0.0.7", "200.1.2.3")).toBe("200.1.2.3");
     expect(clientIp("172.32.0.1", "1.1.1.1")).toBe("172.32.0.1"); // not private: never trust its header
     expect(clientIp("127.0.0.1", undefined)).toBe("127.0.0.1");
+  });
+});
+
+describe("limitKey", () => {
+  const cookie = (t: string) => `__Secure-better-auth.session_token=${t}; other=1`;
+  it("pages rendered by the web container count per person, not all together", () => {
+    const ana = limitKey("172.18.0.5", undefined, cookie("ana"));
+    expect(ana).toMatch(/^ssr:/);
+    expect(limitKey("172.18.0.5", undefined, cookie("bia"))).not.toBe(ana);
+    expect(limitKey("127.0.0.1", undefined, cookie("ana"))).toBe(ana);
+  });
+  it("forwarded browser requests count per address, whatever the cookie says", () => {
+    expect(limitKey("172.18.0.5", "200.1.2.3, 172.18.0.2", cookie("x"))).toBe("200.1.2.3");
+    expect(limitKey("8.8.8.8", undefined, cookie("x"))).toBe("8.8.8.8");
   });
 });

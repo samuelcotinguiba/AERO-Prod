@@ -1,5 +1,5 @@
 /**
- * Cloud integrations (AWS, Cloudflare, Supabase), read-only.
+ * Cloud integrations (every provider in @aero/connectors/cloud), read-only.
  *
  * An integration belongs to the organization and remembers the site it was connected from.
  * Who manages it: integrations.manage on that site, or the organization owner (any site).
@@ -10,7 +10,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { schema, type Db } from "@aero/db";
-import { ConnectorError, POLL_INTERVALS, cloudConnector, isCloudProvider, safeErrorText, type CloudProviderId, type CostSummary, type SyncResult, type SyncUsage } from "@aero/connectors/cloud";
+import { CLOUD_PROVIDER_IDS, ConnectorError, POLL_INTERVALS, cloudConnector, isCloudProvider, safeErrorText, type CloudProviderId, type CostSummary, type SyncResult, type SyncUsage } from "@aero/connectors/cloud";
 import { worstOf, type HealthStatus } from "@aero/connectors";
 import { ActionError, actionsOfProvider, hasActions, isActionId, parseActionCredentials, verifyActionCredentials, type ActionProvider } from "@aero/connectors/actions";
 import { encryptSecret, loadMasterKeys, secretContext } from "@aero/crypto";
@@ -22,7 +22,7 @@ import { sessionHelpers } from "../session";
 import { accessFor, type SiteAccess } from "./me";
 
 const { integrations, resources, siteResources, activityLog } = schema;
-const CLOUD: CloudProviderId[] = ["aws", "cloudflare", "supabase", "render", "oracle"];
+const CLOUD = CLOUD_PROVIDER_IDS;
 export const MAX_INTEGRATIONS_PER_ORG = 20;
 
 let masterKeys: Buffer[] | null = null;
@@ -44,7 +44,7 @@ interface Meta {
   actionAccount?: string;
 }
 
-const providerBody = z.object({ provider: z.enum(["aws", "cloudflare", "supabase", "render", "oracle"]), credentials: z.record(z.string(), z.unknown()) });
+const providerBody = z.object({ provider: z.enum(CLOUD_PROVIDER_IDS), credentials: z.record(z.string(), z.unknown()) });
 const connectBody = providerBody.extend({
   name: z.string().trim().max(60, "Nome muito longo (até 60 caracteres).").optional(),
   /** "all" = link everything now and anything found later; a list = only these (by provider id). */
@@ -493,7 +493,7 @@ export function registerIntegrationRoutes(app: FastifyInstance, db: Db, auth: Au
       };
     });
 
-    // Costs are account-wide: one entry per AWS integration, listing the sites it touches.
+    // Costs are account-wide: one entry per integration with costs, listing the sites it touches.
     const costSites = new Set(visible.filter((s) => s.permissions.includes("costs.view")).map((s) => s.siteId));
     const costs = new Map<string, { integrationId: string; siteIds: string[]; cost: CostSummary }>();
     for (const { siteId, integ } of groups.values()) {

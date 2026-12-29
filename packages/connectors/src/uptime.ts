@@ -3,7 +3,7 @@
  * A single failed check never pages anyone: "down" needs FAILS_TO_DOWN in a row.
  */
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 import type { HealthStatus } from "./types";
 import type { ProbeResult } from "./http";
 
@@ -92,17 +92,14 @@ export function describeChange(name: string, state: HealthStatus, probe: Pick<Pr
 
 /* ───────────── target safety (no probing the server's own network) ───────────── */
 
-function isPrivateV4(ip: string): boolean {
-  const [a, b] = ip.split(".").map(Number) as [number, number];
-  return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
-}
-function isPrivateV6(ip: string): boolean {
-  const v = ip.toLowerCase();
-  if (v.startsWith("::ffff:")) return isPrivateV4(v.slice(7));
-  return v === "::1" || v === "::" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe80");
-}
+const PRIVATE = new BlockList();
+for (const [net, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.0.0.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15], ["224.0.0.0", 3]] as const)
+  PRIVATE.addSubnet(net, bits, "ipv4");
+for (const [net, bits] of [["::", 128], ["::1", 128], ["64:ff9b::", 96], ["fc00::", 7], ["fe80::", 10], ["ff00::", 8]] as const) PRIVATE.addSubnet(net, bits, "ipv6");
+
+/** Private, loopback, link-local, carrier NAT and multicast. IPv4 inside IPv6 (::ffff:7f00:1) counts as the IPv4. */
 export function isPrivateAddress(ip: string): boolean {
-  return isIP(ip) === 6 ? isPrivateV6(ip) : isPrivateV4(ip);
+  return PRIVATE.check(ip, isIP(ip) === 6 ? "ipv6" : "ipv4");
 }
 
 export type TargetCheck = { ok: true } | { ok: false; error: string };
@@ -133,3 +130,7 @@ export async function checkTarget(rawUrl: string, opts: { allowPrivate?: boolean
   if (!ips.length || ips.some(isPrivateAddress)) return { ok: false, error: "Endereços internos não podem ser monitorados." };
   return { ok: true };
 }
+
+/** The guard for `probe`: public addresses only in production, unless UPTIME_ALLOW_PRIVATE=1. Same rule in the API and the worker. */
+export const allowPrivateTargets = () => process.env.UPTIME_ALLOW_PRIVATE === "1" || process.env.NODE_ENV !== "production";
+export const guardTarget = (url: string) => checkTarget(url, { allowPrivate: allowPrivateTargets() });

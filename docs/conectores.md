@@ -1,4 +1,4 @@
-# Conectores de nuvem (AWS, Cloudflare, Supabase, Render, Oracle Cloud)
+# Conectores de nuvem (AWS, Cloudflare, Supabase, Render, Oracle Cloud, Azure, MongoDB Atlas)
 
 Todos são **só leitura**. A chave é digitada na tela **Integrações → (provedor) → Conectar**, testada antes de ser salva, guardada criptografada no banco (`@aero/crypto`, envelope) e nunca volta para a tela. Nenhuma chave de nuvem vai para o `.env` ou para arquivos.
 
@@ -168,6 +168,24 @@ A chave privada baixada não deve ficar na pasta do projeto: depois de colar, gu
 
 **Custo:** as leituras do Monitoring cabem com folga na cota grátis (1 bilhão de pontos lidos por mês). Coleta a cada 5 min (padrão): 5 chamadas por compartimento (instâncias, volumes, boot volumes, 2 de backups) + 4 de métricas; Compute e Block Volume não têm cota de requisições no grátis. O Object Storage fica em ~5 mil das 50 mil requisições do mês.
 
+## Azure
+
+**O que lê:** máquinas virtuais, App Service (apps e funções) e o custo do mês. Métricas a cada 5 min: CPU, memória, rede, requisições, erros 5xx e tempo de resposta, em até 50 recursos por conta.
+
+**Credencial:** um aplicativo do Microsoft Entra ID com segredo (ID da assinatura, do diretório e do aplicativo + segredo). Funções na assinatura: **Leitor** e **Leitor de Gerenciamento de Custos**. Sem a segunda, o resto funciona e o custo vira aviso.
+
+**Estados:** VM desalocada = parada, sem alerta. VM parada **sem** desalocar também não alerta, mas o Aero avisa que o Azure continua cobrando.
+
+**Custo:** Azure Monitor tem 1 milhão de chamadas grátis por mês; depois, US$ 0,01 por 1.000 (conferido em 28/12). O custo do mês é lido no máximo a cada 12 h.
+
+## MongoDB Atlas
+
+**O que lê:** clusters de todos os projetos que a conta enxerga: estado, nó primário, conexões e operações por segundo; CPU só nos dedicados. Usa a API de administração: não entra no banco nem lê dados.
+
+**Credencial:** uma **conta de serviço** (Client ID + Secret) com *Organization Read Only* ou *Project Read Only*. O segredo vence em até 365 dias. Se a organização exigir lista de IPs para a API, acrescente o IP público do servidor do Aero, ou o Atlas responde 403.
+
+**Estados:** cluster pausado = Dormindo, sem alerta (o grátis pausa após 30 dias sem conexão). Dedicado sem enviar métricas há mais de 15 min = atenção. No grátis e no Flex isso não alerta, porque a coleta para sozinha sem conexões.
+
 ## GitHub (quadro)
 
 Um token **fine-grained só de leitura por site**, colado em **Integrações → GitHub no quadro**. A API confere o token no GitHub antes de guardar, e ele fica cifrado (`secretContext.integration(org, "github")`). O worker lê **a cada 1 min**.
@@ -241,6 +259,8 @@ Não monitore pelo Uptime HTTP um endereço de plano free que dorme: cada checag
     | Cloudflare | Analytics (tráfego, R2) | vem com o plano, sem preço por consulta publicado; 300 consultas a cada 5 min | cada coleta |
     | Supabase | API de gerenciamento | sem cobrança; 120 por minuto | cada coleta |
     | Render | API | sem cobrança; 400 leituras por minuto | cada coleta |
+    | Azure | Azure Monitor (métricas) | 1 milhão de chamadas grátis/mês, depois US$ 0,01 por 1.000 | 1 por janela de 5 min |
+    | MongoDB Atlas | API de administração | preço por leitura não encontrado na documentação | cada coleta |
 
     Exemplo AWS com 30 métricas: a cada 5 min ≈ US$ 3,19/mês (CloudWatch US$ 2,59 + Cost Explorer US$ 0,60); a cada 24 h ≈ US$ 0,31/mês. Coletar a cada 1 min custa o mesmo que 5 min, porque as métricas chegam em janelas de 5 min.
   - **AWS:** cada chamada ao `GetMetricData` leva só as métricas cujos pontos cabem numa página (100.800 pontos), para nenhuma métrica ser pedida, e cobrada, duas vezes.

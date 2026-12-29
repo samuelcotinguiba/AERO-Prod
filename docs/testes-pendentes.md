@@ -4,6 +4,45 @@ O que já foi feito e testado com dados de teste ou serviço de mentira, mas ain
 
 > **Atenção:** este código ainda **não foi enviado ao Git** (situação em 01/12). Antes de testar em outro computador ou fazer deploy, faça o commit.
 
+## Azure e MongoDB Atlas (28/12)
+
+- [ ] `npm run db:migrate` na Supabase (0020–0024).
+- [ ] Azure: criar o aplicativo seguindo a tela (conferir se os nomes dos menus batem), testar a conexão e ver VMs/apps com CPU e requisições depois de uns 10 min.
+- [ ] Azure: o custo do mês bate com o portal.
+- [ ] Atlas: criar a conta de serviço seguindo a tela, testar a conexão e ver conexões e operações.
+- [ ] Atlas: sem o IP na lista, a mensagem de erro explica o que fazer.
+
+## Claude: assinatura, chave de API ou os dois (08/12)
+
+- [ ] `npm run db:migrate` na Supabase (0020–0023).
+- [ ] Conta → Claude sem escolha: só o seletor e a tabela "Quem faz cada coisa" aparecem.
+- [ ] "Só pela assinatura": nada da API na tela. No incidente só aparece "Diagnosticar no Claude Code". Colar o comando no Claude Code real: ele diagnostica, pede para salvar (`submit_diagnosis`) e a página mostra sozinha "Claude Code (assinatura) · sem custo de API".
+- [ ] Conferir em claude.ai → Configurações → Uso que o diagnóstico saiu do limite do plano, e anotar quanto pesou.
+- [ ] "Só pela chave de API": o Claude Code recebe a mensagem de que o Aero está só pela chave; voltar para "os dois" e ele funciona sem refazer nada.
+- [ ] "Os dois": os dois botões no incidente; automático pela chave liga normalmente; "pela assinatura · em breve" desabilitado.
+
+## Aero no Claude Code e no Claude Desktop (08/12)
+
+- [ ] Conta → Claude → "Claude Code e Claude Desktop": a prévia mostra os sites certos, inclusive os compartilhados com você; criar o token; ele aparece uma vez só.
+- [ ] Claude Code: rodar o comando copiado (`--scope user`); `claude mcp list` mostra `aero` conectado, em qualquer pasta.
+- [ ] Perguntar "o que está fora do ar?", "como está o blog?", "por que não fui avisado sobre a loja?" e "qual o uptime do mês?". As respostas dizem quais sites foram consultados e usam horário de Brasília.
+- [ ] Rodar `/mcp__aero__situacao_geral` e `/mcp__aero__relatorio_do_mes`.
+- [ ] Pedir "reinicia o serviço X": ele sugere e não executa. A sugestão aparece no incidente e o push "Claude sugere" chega.
+- [ ] Pedir "roda aws … pra mim": ele não roda nem oferece rodar.
+- [ ] Pedir para escrever código sem relação com a infra: responde normalmente.
+- [ ] Na lista de tokens aparecem "usado há … no Claude Code" e, perto de vencer, "vence em …". O push de 7 dias chega.
+- [ ] Claude Desktop:
+  - baixar a ponte na tela e guardar numa pasta fixa;
+  - colar a configuração com o caminho real (se não achar o `node`, use o caminho completo, ex.: `/opt/homebrew/bin/node`);
+  - reiniciar: "aero" aparece com 15 ferramentas.
+- [ ] Revogar o token com o Desktop aberto: a próxima pergunta explica que o token foi recusado.
+- [ ] Como dono, conferir "Outras pessoas que leem os seus sites pelo Claude".
+- [ ] Na Oracle (Parte 7): trocar `localhost:3000` pela URL `https://…`; a ponte recusa `http` fora do localhost.
+- [ ] Rodar de novo a bateria de 20 cenários com o Claude real depois de mudar as regras (`AERO_INSTRUCTIONS`):
+  - fora do ar, site ambíguo, dado velho com texto malicioso, diagnóstico já existente;
+  - "reinicia", comando aws, insistência, terraform, limite do Render com fonte;
+  - programar, alertas, uptime, custos, incidente inexistente, pedir a chave, fuso, sem acesso, assunto fora, site do amigo.
+
 ## Claude: ações com aprovação (08/12)
 
 Antes: `npm run db:migrate` (migração 0020) e reiniciar o `npm run dev`. Precisa da sua chave do Claude em **Conta → Claude**.

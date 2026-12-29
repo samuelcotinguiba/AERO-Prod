@@ -118,3 +118,39 @@ describe("probe details", () => {
     expect((await probe("https://x.test", { fetchImpl: timeout })).error).toBe("tempo esgotado");
   });
 });
+
+describe("target safety while probing", () => {
+  it("sees IPv4 hidden inside IPv6", () => {
+    expect(["::ffff:7f00:1", "::ffff:a9fe:a9fe", "0:0:0:0:0:ffff:0a00:0001", "fe90::1", "::"].every(isPrivateAddress)).toBe(true);
+    expect(isPrivateAddress("::ffff:808:808")).toBe(false);
+  });
+  it("refuses a mapped loopback typed as a URL", async () => {
+    expect((await checkTarget("http://[::ffff:127.0.0.1]/")).ok).toBe(false);
+  });
+
+  const redirecting = (to: string, calls: { url: string; headers: Record<string, string> }[]) =>
+    (async (u: string, init: RequestInit) => {
+      calls.push({ url: String(u), headers: init.headers as Record<string, string> });
+      return calls.length === 1 ? new Response(null, { status: 302, headers: { location: to } }) : new Response(null, { status: 200 });
+    }) as unknown as typeof fetch;
+  const guard = (url: string) => checkTarget(url, { resolve: async (h) => [h === "inside.test" ? "10.0.0.7" : "93.184.216.34"] });
+
+  it("does not follow a redirect to an internal address", async () => {
+    const calls: { url: string; headers: Record<string, string> }[] = [];
+    const r = await probe("https://x.test/", { fetchImpl: redirecting("http://inside.test:6379/", calls), checkUrl: guard });
+    expect(r.status).toBe("down");
+    expect(calls.map((c) => c.url)).toEqual(["https://x.test/"]);
+  });
+  it("rechecks the first address too (DNS changed after it was saved)", async () => {
+    const calls: { url: string; headers: Record<string, string> }[] = [];
+    expect((await probe("https://inside.test/", { fetchImpl: redirecting("/", calls), checkUrl: guard })).status).toBe("down");
+    expect(calls).toHaveLength(0);
+  });
+  it("follows public redirects, without leaking saved headers to another site", async () => {
+    const calls: { url: string; headers: Record<string, string> }[] = [];
+    const r = await probe("https://x.test/a", { fetchImpl: redirecting("https://y.test/b", calls), checkUrl: guard, headers: { "x-key": "s" } });
+    expect(r.status).toBe("healthy");
+    expect(calls[0]!.headers["x-key"]).toBe("s");
+    expect(calls[1]!.headers["x-key"]).toBeUndefined();
+  });
+});

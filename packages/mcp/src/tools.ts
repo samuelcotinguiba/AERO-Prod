@@ -1,5 +1,5 @@
 /**
- * aero-mcp tools (Parte 6a): read-only, scoped to one organization and to the sites the requester may ask
+ * aero-mcp tools (Parte 6a): read-only, scoped to the requester's organizations and to the sites the requester may ask
  * Claude about. Each handler re-checks that what the store returned belongs to the scope (defense in
  * depth: the SQL filters by scope too), answers in deterministic, capped JSON, and never hands out raw
  * series, logs or provider payloads. Credentials never pass through here.
@@ -14,7 +14,8 @@ import { downsample, fit, minute, pickFields, round, safeMeta, stats, type Point
 /* ───────────── scope + store ───────────── */
 
 export interface Scope {
-  organizationId: string;
+  /** Organizations the requester may read: one in the worker, possibly several for an MCP token (shared sites). */
+  organizationIds: readonly string[];
   /** Sites where the requester has claude.ask: the only sites Claude may read about. */
   siteIds: readonly string[];
   /** Subset of siteIds where the requester also has metrics.view (numbers are hidden elsewhere). */
@@ -49,6 +50,9 @@ export interface ResourceRow {
   status: string;
   meta: unknown;
   lastCheckAt: Date | null;
+  /** The integration's last successful sync and last error (null for none): how fresh the status is. */
+  syncedAt?: Date | null;
+  syncError?: string | null;
   siteIds: readonly string[];
 }
 
@@ -100,7 +104,7 @@ export interface CostRow {
 export interface Store {
   incident(id: string): Promise<IncidentRow | null>;
   resource(id: string): Promise<ResourceRow | null>;
-  resources(scope: Scope, filter: { provider?: string; status?: string; kind?: string }, offset: number, limit: number): Promise<ResourceRow[]>;
+  resources(scope: Scope, filter: { provider?: string; status?: string; kind?: string; siteId?: string; name?: string }, offset: number, limit: number): Promise<ResourceRow[]>;
   raw(resourceId: string, metric: string, from: Date, to: Date): Promise<Point[]>;
   hourly(resourceId: string, metric: string, from: Date, to: Date): Promise<HourlyRow[]>;
   metricNames(resourceId: string): Promise<string[]>;
@@ -109,11 +113,11 @@ export interface Store {
   /** Non-expired cached doc excerpts (optionally of one provider), newest first. Public docs: not per organization. */
   docSnippets(provider: string | null, now: Date, limit: number): Promise<SnippetRow[]>;
   providerFacts(provider: string): Promise<FactRow[]>;
-  /** Integrations of the scope's organization that carry a cost summary, with the sites they touch. */
+  /** Integrations of the scope's organizations that carry a cost summary, with the sites they touch. */
   costs(scope: Scope): Promise<CostRow[]>;
 }
 
-const inScope = (scope: Scope, orgId: string, siteIds: readonly (string | null)[]) => orgId === scope.organizationId && siteIds.some((s) => !!s && scope.siteIds.includes(s));
+const inScope = (scope: Scope, orgId: string, siteIds: readonly (string | null)[]) => scope.organizationIds.includes(orgId) && siteIds.some((s) => !!s && scope.siteIds.includes(s));
 const metricsAllowed = (scope: Scope, siteIds: readonly (string | null)[]) => siteIds.some((s) => !!s && scope.metricSiteIds.includes(s));
 const costsAllowed = (scope: Scope, siteIds: readonly (string | null)[]) => siteIds.some((s) => !!s && scope.costSiteIds.includes(s));
 
@@ -131,6 +135,10 @@ const KEY_METRIC: Record<string, string> = {
   "cloudflare.zone": "cf.requests",
   "cloudflare.r2_bucket": "r2.class_b",
   "supabase.project": "supabase.requests",
+  "azure.vm": "cpu.percent",
+  "azure.webapp": "http.5xx",
+  "azure.function": "http.5xx",
+  "atlas.cluster": "db.connections",
 };
 
 export function storyMetrics(ruleMetric: string | null, kind: string): string[] {
@@ -153,6 +161,8 @@ const inputs = {
       provider: z.string().max(40).optional(),
       status: z.enum(["healthy", "degraded", "down", "sleeping", "unknown"]).optional(),
       kind: z.string().max(60).optional(),
+      site_id: uuid.optional(),
+      name: z.string().trim().min(1).max(60).optional(),
       cursor: z.number().int().min(0).max(10_000).optional(),
       fields,
     })
@@ -199,13 +209,16 @@ export const TOOL_DEFINITIONS = [
   },
   {
     name: "list_resources",
-    description: "Compact list of the monitored resources the user can see (id, name, kind, provider, status), 50 per page. Use cursor from next_cursor to continue.",
+    description:
+      "Compact list of the monitored resources the user can see (id, name, kind, provider, status; stale/collection_error when the status may be old), 50 per page. Filter by site_id or by part of the name. Use cursor from next_cursor to continue.",
     input_schema: {
       type: "object",
       properties: {
         provider: { type: "string", description: "aws | cloudflare | supabase | render | oracle | http | azure | mongodb-atlas" },
         status: { type: "string", enum: ["healthy", "degraded", "down", "sleeping", "unknown"] },
         kind: { type: "string", description: "e.g. http.endpoint, render.web_service, rds.instance" },
+        site_id: { type: "string", description: "Optional: only resources of this site (UUID)." },
+        name: { type: "string", description: "Optional: part of the resource name, case-insensitive." },
         cursor: { type: "integer" },
         fields: { type: "array", items: { type: "string" } },
       },
@@ -289,8 +302,26 @@ export const TOOL_DEFINITIONS = [
 const NOT_FOUND = (what: string) => ({ error: "NOT_FOUND", message: `${what} not found or not visible to this user.` });
 const ago = (now: Date, hours: number) => new Date(now.getTime() - hours * 3_600_000);
 
-function resourceOut(r: ResourceRow) {
-  return { id: r.id, kind: r.kind, name: r.name, provider: r.provider, region: r.region, status: r.status };
+/** A status older than this is flagged stale: the collector should have refreshed it several times by then. */
+export const STALE_AFTER_MIN = 30;
+
+/**
+ * How much the stored status can be trusted now. Only adds keys when something is off, so healthy answers stay
+ * short: `stale` (no check for STALE_AFTER_MIN) and `collection_error` (the integration's last sync failed).
+ */
+export function freshness(r: Pick<ResourceRow, "lastCheckAt" | "syncedAt" | "syncError">, now: Date): { stale?: true; last_check_at?: string | null; collection_error?: string } {
+  const seen = [r.lastCheckAt, r.syncedAt].filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
+  const out: { stale?: true; last_check_at?: string | null; collection_error?: string } = {};
+  if (!seen || now.getTime() - seen.getTime() > STALE_AFTER_MIN * 60_000) {
+    out.stale = true;
+    out.last_check_at = seen ? minute(seen) : null;
+  }
+  if (r.syncError) out.collection_error = r.syncError.replace(/\s+/g, " ").slice(0, 160);
+  return out;
+}
+
+function resourceOut(r: ResourceRow, now: Date) {
+  return { id: r.id, kind: r.kind, name: r.name, provider: r.provider, region: r.region, status: r.status, ...freshness(r, now) };
 }
 
 /** Stats + points of one metric over [from, to) (raw ≤ 24 h; hourly beyond). */
@@ -383,7 +414,7 @@ const handlers: { [K in ToolName]: (store: Store, scope: Scope, input: z.infer<(
         repeats_30d: repeats,
       },
       rule: inc.rule ? { config: inc.rule.config, key: inc.rule.key, name: inc.rule.name, severity: inc.rule.severity, type: inc.rule.type } : null,
-      resource: resource ? { ...resourceOut(resource), facts: safeMeta(resource.meta), last_check_at: resource.lastCheckAt ? minute(resource.lastCheckAt) : null } : null,
+      resource: resource ? { ...resourceOut(resource, scope.now), facts: safeMeta(resource.meta), last_check_at: resource.lastCheckAt ? minute(resource.lastCheckAt) : null } : null,
       metrics: metricBlocks ?? (resource ? "hidden: the user cannot view metrics of this site" : null),
       events: events.map((e) => ({ summary: e.summary, ts: minute(e.ts), type: e.type })),
     };
@@ -392,9 +423,10 @@ const handlers: { [K in ToolName]: (store: Store, scope: Scope, input: z.infer<(
 
   async list_resources(store, scope, input) {
     const offset = input.cursor ?? 0;
-    const rows = await store.resources(scope, { provider: input.provider, status: input.status, kind: input.kind }, offset, PAGE + 1);
-    const visible = rows.filter((r) => inScope(scope, r.organizationId, r.siteIds));
-    const page = visible.slice(0, PAGE).map(resourceOut);
+    if (input.site_id && !scope.siteIds.includes(input.site_id)) return JSON.stringify(NOT_FOUND("Site"));
+    const rows = await store.resources(scope, { provider: input.provider, status: input.status, kind: input.kind, siteId: input.site_id, name: input.name }, offset, PAGE + 1);
+    const visible = rows.filter((r) => inScope(scope, r.organizationId, r.siteIds) && (!input.site_id || r.siteIds.includes(input.site_id)));
+    const page = visible.slice(0, PAGE).map((r) => resourceOut(r, scope.now));
     const out: Record<string, unknown> = { items: page, next_cursor: visible.length > PAGE ? offset + PAGE : null };
     return fit(pickFields(out, input.fields), CEILINGS.list_resources, { listKey: "items", offset });
   },
@@ -425,7 +457,7 @@ const handlers: { [K in ToolName]: (store: Store, scope: Scope, input: z.infer<(
 
   async get_costs(store, scope, input) {
     if (!scope.costSiteIds.length) return JSON.stringify({ error: "FORBIDDEN", message: "The user cannot view costs on any site." });
-    const rows = (await store.costs(scope)).filter((r) => r.organizationId === scope.organizationId && costsAllowed(scope, r.siteIds) && (!input.provider || r.provider === input.provider));
+    const rows = (await store.costs(scope)).filter((r) => scope.organizationIds.includes(r.organizationId) && costsAllowed(scope, r.siteIds) && (!input.provider || r.provider === input.provider));
     const accounts = rows
       .filter((r) => r.cost)
       .map((r) => ({

@@ -18,10 +18,10 @@ import { accessFor } from "./me";
 
 const { siteResources, resources, integrations, metrics, metricsHourly, boards, cards, incidents, member, organization } = schema;
 
-const PROVIDER_LABEL: Record<string, string> = { render: "Render", supabase: "Supabase", cloudflare: "Cloudflare", aws: "AWS", oracle: "Oracle Cloud", http: "Uptime HTTP" };
+const PROVIDER_LABEL: Record<string, string> = { render: "Render", supabase: "Supabase", cloudflare: "Cloudflare", aws: "AWS", oracle: "Oracle Cloud", azure: "Azure", "mongodb-atlas": "MongoDB Atlas", http: "Uptime HTTP" };
 
 /** Providers whose metrics include requests (Uptime HTTP gives latency, not requests). */
-const REQUEST_PROVIDERS = new Set(["render", "supabase", "cloudflare", "aws"]);
+const REQUEST_PROVIDERS = new Set(["render", "supabase", "cloudflare", "aws", "azure"]);
 
 const trafficQuery = z.object({ range: z.enum(TRAFFIC_RANGES).default("24h"), site: z.string().uuid().optional() });
 const searchQuery = z.object({ q: z.string().trim().min(2).max(80) });

@@ -12,7 +12,7 @@ import type { IncidentDetail } from "@/lib/incidents-server";
 import { DiagnosisPanel } from "./diagnosis-panel";
 import { IncidentChart } from "./incident-chart";
 
-const PROVIDER: Record<string, string> = { aws: "AWS", cloudflare: "Cloudflare", supabase: "Supabase", http: "Uptime HTTP", render: "Render", azure: "Azure", "mongodb-atlas": "MongoDB Atlas" };
+const PROVIDER: Record<string, string> = { aws: "AWS", cloudflare: "Cloudflare", supabase: "Supabase", http: "Uptime HTTP", render: "Render", oracle: "Oracle Cloud", azure: "Azure", "mongodb-atlas": "MongoDB Atlas" };
 const STATE: Record<IncidentDetail["status"], { label: string; icon: LucideIcon; cls: string }> = {
   open: { label: "Aberto", icon: CircleDot, cls: "text-ember" },
   acknowledged: { label: "Visto", icon: Eye, cls: "text-ink-soft" },
@@ -206,7 +206,7 @@ export function IncidentView({ d }: { d: IncidentDetail }) {
         </section>
 
         {/* Claude (Parte 6a) */}
-        <DiagnosisPanel incidentId={d.id} initial={d.diagnosis} canAsk={d.can.ask} initialActions={d.actions ?? []} canApprove={d.can.approve} />
+        <DiagnosisPanel incidentId={d.id} initial={d.diagnosis} canAsk={d.can.ask} initialActions={d.actions ?? []} canApprove={d.can.approve} claude={d.claude} />
       </div>
 
       {/* Comments + history */}

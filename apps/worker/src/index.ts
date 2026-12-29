@@ -14,6 +14,7 @@ import { enqueueAutoDiagnoses, purgeDocSnippets, runQueuedDiagnoses } from "./ai
 import { evaluateAlerts } from "./alerts";
 import { notifyIncident, runDigest } from "./notifications";
 import { runApprovedActions } from "./actions";
+import { warnExpiringTokens } from "./mcp-tokens";
 import { purgeArchivedCards } from "./board";
 import { runCalendarSync, scheduleCalendarSyncs } from "./calendar";
 import { runGithubSync, scheduleGithubSyncs } from "./github";
@@ -46,6 +47,12 @@ connection.on("ready", () => {
   if (lastRedisWarning) console.log("[redis] conectado de novo");
   lastRedisWarning = 0;
 });
+
+/**
+ * Finished jobs kept per queue (BullMQ keeps all of them by default). The ticks alone make ~30 thousand jobs a day,
+ * and Redis never evicts: without this it fills up and collection and alerts stop.
+ */
+const KEEP = { removeOnComplete: { count: 1000 }, removeOnFail: { count: 1000 } };
 
 export const QUEUES = {
   collect: "collect",
@@ -81,7 +88,7 @@ const notifier = new Worker(
     if (job.name === "digest") return runDigest(db, job.data.frequency);
     if (job.name === "incident") return notifyIncident(db, job.data.incidentId, job.data.kind ?? "opened", sendPush);
   },
-  { connection, concurrency: 5 },
+  { connection, ...KEEP, concurrency: 5 },
 );
 notifier.on("error", warnRedis);
 notifier.on("failed", (job, err) => console.error(`[notify] job ${job?.id} failed:`, errText(err)));
@@ -114,13 +121,13 @@ const worker = new Worker(
     if (job.name === "probe") return runCheck(db, job.data.resourceId);
     if (job.name === "rollup") return { buckets: await rollupMetrics(db, new Date(), job.data.backfill === true) };
     if (job.name === "prune") {
-      const [metrics, docs] = await Promise.all([pruneMetrics(db), purgeDocSnippets(db)]);
-      return { metrics, docSnippets: docs };
+      const [metrics, docs, tokens] = await Promise.all([pruneMetrics(db), purgeDocSnippets(db), warnExpiringTokens(db, sendPush)]);
+      return { metrics, docSnippets: docs, mcpTokensWarned: tokens };
     }
     if (job.name === "cards-purge") return purgeArchivedCards(db);
   },
   // Limit concurrency so targets and provider APIs aren't hammered.
-  { connection, concurrency: 10 },
+  { connection, ...KEEP, concurrency: 10 },
 );
 
 worker.on("error", warnRedis);
@@ -133,7 +140,7 @@ const alerter = new Worker(
     evaluateAlerts(db, (incidentId, kind) =>
       pushQueue.add("incident", { incidentId, kind }, { jobId: `push-${incidentId}-${kind}`, attempts: 3, backoff: { type: "exponential", delay: 5_000 }, removeOnComplete: 1000, removeOnFail: 1000 }),
     ),
-  { connection, concurrency: 1 },
+  { connection, ...KEEP, concurrency: 1 },
 );
 alerter.on("error", warnRedis);
 
@@ -144,8 +151,8 @@ await aiQueue.upsertJobScheduler("ai-auto", { every: 30_000 }, { name: "auto", d
 // Same 5 s tick: diagnoses, then actions a person approved (Parte 6c; only `approved` rows ever run).
 const aiWorker = new Worker(
   QUEUES.ai,
-  async (job) => (job.name === "auto" ? enqueueAutoDiagnoses(db) : { diagnoses: await runQueuedDiagnoses(db, 2, sendPush), actions: await runApprovedActions(db) }),
-  { connection, concurrency: 1 },
+  async (job) => (job.name === "auto" ? enqueueAutoDiagnoses(db) : { diagnoses: await runQueuedDiagnoses(db, 2, sendPush), actions: await runApprovedActions(db, 3, {}, sendPush) }),
+  { connection, ...KEEP, concurrency: 1 },
 );
 aiWorker.on("error", warnRedis);
 aiWorker.on("failed", (job, err) => console.error(`[ai] job ${job?.id} failed:`, errText(err)));

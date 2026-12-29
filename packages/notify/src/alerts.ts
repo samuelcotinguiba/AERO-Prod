@@ -210,6 +210,18 @@ export function pushForProposal(inc: { id: string; severity: Severity }, siteNam
   };
 }
 
+/** "Your Claude token expires soon" (Parte 6d): once, EXPIRY days before; opens Conta → Claude. */
+export function pushForTokenExpiry(token: { id: string; name: string; expiresAt: Date }, now: Date): PushPayload {
+  const days = Math.max(0, Math.ceil((token.expiresAt.getTime() - now.getTime()) / 86_400_000));
+  return {
+    title: "Token do Claude vence em breve",
+    body: `"${token.name}" para de funcionar ${days <= 1 ? "em menos de 1 dia" : `em ${days} dias`}. Crie outro em Conta → Claude e troque no Claude Code ou no Desktop.`,
+    url: "/claude",
+    tag: `mcp-token-${token.id}`,
+    severity: "info",
+  };
+}
+
 /** What a person may change on a rule (everything else stays as the default defines it). */
 export interface RulePatch {
   enabled?: boolean;

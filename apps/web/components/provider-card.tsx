@@ -42,7 +42,7 @@ export function ProviderCard({ p }: { p: ProviderSummary }) {
         </span>
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold text-ink">{p.name}</div>
-          <div className="truncate font-mono text-[11px] text-ink-faint">{p.resources} recursos</div>
+          <div className="truncate font-mono text-[11px] text-ink-faint">{p.resources} {p.resources === 1 ? "recurso" : "recursos"}</div>
         </div>
         <StatusPill status={p.status} />
       </div>

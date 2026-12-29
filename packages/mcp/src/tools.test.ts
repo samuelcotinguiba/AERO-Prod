@@ -6,7 +6,7 @@ const ORG = "org-a";
 const SITE = "11111111-1111-4111-8111-111111111111";
 const OTHER_SITE = "22222222-2222-4222-8222-222222222222";
 const now = new Date("2026-12-03T15:00:00Z");
-const scope: Scope = { organizationId: ORG, siteIds: [SITE], metricSiteIds: [SITE], costSiteIds: [SITE], now };
+const scope: Scope = { organizationIds: [ORG], siteIds: [SITE], metricSiteIds: [SITE], costSiteIds: [SITE], now };
 
 const INC = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const INC_OTHER_ORG = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";

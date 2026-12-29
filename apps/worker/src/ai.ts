@@ -20,12 +20,11 @@ import { AUTO_GRACE_MS, AUTO_LOOKBACK_MS, AUTO_REUSE_MS, pickPayer, type AutoCan
 import { diagnose, explainApiError, summaryLine, type CitedSnippet, type DiagnoseInput } from "@aero/ai/diagnosis";
 import { decryptSecret, loadMasterKeys, secretContext, type Envelope } from "@aero/crypto";
 import { schema, type Db } from "@aero/db";
-import { PROPOSE_ACTION_TOOL, TOOL_DEFINITIONS, actionsBrief, checkProposal, drizzleStore, providerOfUrl, runTool, type Proposal, type Scope } from "@aero/mcp";
+import { PROPOSE_ACTION_TOOL, TOOL_DEFINITIONS, actionOptions, actionsBrief, checkProposal, drizzleStore, providerOfUrl, runTool, scopeFor, type Proposal, type Scope } from "@aero/mcp";
 import type { PushSender } from "@aero/notify/push";
-import { actionOptions, saveProposals } from "./actions";
-import { effectivePermissions, type Permission, type Role } from "@aero/permissions";
+import { saveProposals } from "./actions";
 
-const { aiDiagnoses, aiSettings, aiUsage, incidents, sites, siteMembers, member, activityLog, docSnippets } = schema;
+const { aiDiagnoses, aiSettings, aiUsage, incidents, member, activityLog, docSnippets } = schema;
 
 /** Cached doc excerpts live this long (docs/claude-integration.md §3). */
 export const DOC_TTL_MS = 7 * 86_400_000;
@@ -37,33 +36,6 @@ const keys = () => (masterKeys ??= loadMasterKeys());
 export const STALE_MS = 10 * 60_000;
 
 const monthStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-
-/** Sites of this organization where the person has claude.ask, and which of them also allow metrics and costs. */
-export async function scopeFor(db: Db, userId: string, organizationId: string, now = new Date()): Promise<Scope> {
-  const [[owner], orgSites, memberships] = await Promise.all([
-    db
-      .select({ id: member.id })
-      .from(member)
-      .where(and(eq(member.userId, userId), eq(member.organizationId, organizationId), eq(member.role, "owner"))),
-    db.select({ id: sites.id }).from(sites).where(eq(sites.organizationId, organizationId)),
-    db
-      .select({ siteId: siteMembers.siteId, role: siteMembers.role, grants: siteMembers.grants, revokes: siteMembers.revokes })
-      .from(siteMembers)
-      .innerJoin(sites, eq(sites.id, siteMembers.siteId))
-      .where(and(eq(siteMembers.userId, userId), eq(sites.organizationId, organizationId))),
-  ]);
-  const perms = new Map<string, Set<Permission>>();
-  if (owner) for (const s of orgSites) perms.set(s.id, new Set<Permission>(["claude.ask", "metrics.view", "costs.view"]));
-  else for (const m of memberships) perms.set(m.siteId, effectivePermissions({ role: m.role as Role, grants: m.grants as Permission[], revokes: m.revokes as Permission[] }));
-  const siteIds = [...perms].filter(([, p]) => p.has("claude.ask")).map(([id]) => id);
-  return {
-    organizationId,
-    siteIds,
-    metricSiteIds: siteIds.filter((id) => perms.get(id)!.has("metrics.view")),
-    costSiteIds: siteIds.filter((id) => perms.get(id)!.has("costs.view")),
-    now,
-  };
-}
 
 /** Claims the oldest queued diagnosis (or none). Also fails the ones a dead worker left running. */
 export async function claimNext(db: Db) {
@@ -232,7 +204,7 @@ export async function enqueueAutoDiagnoses(db: Db, now = new Date()) {
   const auto = await db
     .select({ userId: aiSettings.userId, model: aiSettings.model, effort: aiSettings.effort, webSearch: aiSettings.webSearch, maxSearches: aiSettings.maxSearches, budget: aiSettings.monthlyBudgetUsd })
     .from(aiSettings)
-    .where(and(eq(aiSettings.autoDiagnose, "critical"), isNotNull(aiSettings.apiKey)));
+    .where(and(eq(aiSettings.autoDiagnose, "critical"), isNotNull(aiSettings.apiKey), sql`${aiSettings.mode} is distinct from 'subscription'`));
   if (!auto.length) return done;
 
   const due = await db

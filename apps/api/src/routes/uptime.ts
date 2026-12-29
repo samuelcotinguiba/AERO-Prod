@@ -3,7 +3,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { schema, type Db } from "@aero/db";
-import { MAX_ENDPOINTS_PER_SITE, UPTIME_INTERVALS, checkTarget, probe } from "@aero/connectors";
+import { MAX_ENDPOINTS_PER_SITE, UPTIME_INTERVALS, allowPrivateTargets, guardTarget, probe } from "@aero/connectors";
 import { encryptSecret, loadMasterKeys, secretContext, type Envelope } from "@aero/crypto";
 import type { Permission } from "@aero/permissions";
 import type { Auth } from "../auth";
@@ -16,7 +16,6 @@ const UPTIME_TTL_MS = 15_000;
 const { sites, integrations, resources, siteResources, activityLog } = schema;
 
 const HTTP_KIND = "http.endpoint";
-const allowPrivate = () => process.env.UPTIME_ALLOW_PRIVATE === "1" || process.env.NODE_ENV !== "production";
 let masterKeys: Buffer[] | null = null;
 /** [current, previous?]: encrypt with the first, open with either (see @aero/crypto rotation). */
 const keys = () => (masterKeys ??= loadMasterKeys());
@@ -160,7 +159,7 @@ export function registerUptimeRoutes(app: FastifyInstance, db: Db, auth: Auth) {
   }
 
   async function validTarget(url: string, reply: FastifyReply) {
-    const t = await checkTarget(url, { allowPrivate: allowPrivate() });
+    const t = await guardTarget(url);
     if (!t.ok) reply.status(400).send({ error: "BAD_TARGET", message: t.error });
     return t.ok;
   }
@@ -174,7 +173,7 @@ export function registerUptimeRoutes(app: FastifyInstance, db: Db, auth: Auth) {
     if (!g) return;
     return {
       canManage: g.access.permissions.includes("integrations.manage"),
-      allowPrivate: allowPrivate(),
+      allowPrivate: allowPrivateTargets(),
       endpoints: await view(await siteEndpoints(g.access.siteId), g.access.permissions.includes("metrics.view")),
     };
   });
@@ -260,7 +259,7 @@ export function registerUptimeRoutes(app: FastifyInstance, db: Db, auth: Auth) {
     if (!body.success) return reply.status(400).send({ error: "INVALID", message: body.error.issues[0]?.message });
     if (!(await validTarget(body.data.url, reply))) return;
     const headers = body.data.headers?.length ? Object.fromEntries(body.data.headers.map((h) => [h.name, h.value])) : undefined;
-    return probe(body.data.url, { ...body.data, headers });
+    return probe(body.data.url, { ...body.data, headers, checkUrl: guardTarget });
   });
 
   /* ───────────── overview: every site I can see ───────────── */

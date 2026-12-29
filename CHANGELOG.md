@@ -2,6 +2,137 @@
 
 Organizado por etapa. Datas em 2026.
 
+## Aero na rede local com um comando · 28/12
+
+- **`python3 app.py`** sobe web, API e worker e mostra o endereço para abrir no celular, no mesmo Wi-Fi.
+- **Confere tudo antes de liberar:** Docker, migrações, login com a conta de teste, API, banco e as telas. `--verificar` confere e desliga; `--completo` roda também o typecheck e os testes.
+- **Usa o Postgres local** e não mexe no `.env`. Com `--banco-env`, usa o banco do `.env`.
+- **Limite:** o endereço da rede é HTTP, então notificações push e chave de acesso (passkey) não funcionam por ele. Precisam de HTTPS.
+
+## Azure, MongoDB Atlas e revisão antes da Oracle (Parte 5) · 28/12
+
+- **Azure e MongoDB Atlas entram nas Integrações**, só leitura, com passo a passo na tela:
+  - **Azure:** máquinas virtuais, apps e funções (estado, CPU, memória, requisições, erros 5xx) e o custo do mês. Avisa quando uma VM está parada mas **continua sendo cobrada**.
+  - **MongoDB Atlas:** clusters de todos os projetos (estado, nó primário, conexões, operações; CPU nos dedicados). O Aero não entra no banco. Cluster grátis pausado aparece como Dormindo.
+- **Problemas que só apareceriam no ar, corrigidos:**
+  - o limite de tentativas de login era **um só para todo mundo**: uma pessoa errando a senha bloquearia as outras. Agora é por endereço de cada visitante;
+  - com várias pessoas usando ao mesmo tempo, a conferência da sessão batia no limite e mandava todos para o login;
+  - o Redis guardava toda tarefa terminada, para sempre, até encher a memória. Agora guarda as últimas 1.000 de cada fila;
+  - cada atualização deixava restos de montagem no disco da VM. O `update.sh` agora limpa os que têm mais de 7 dias.
+- **Uptime mais seguro:** um endereço que redireciona para dentro da rede interna é recusado em cada salto, e os cabeçalhos salvos não seguem para outro site.
+- **Outras correções:**
+  - custos em moedas diferentes não são mais somados;
+  - a coleta não apaga mais uma configuração mudada enquanto ela rodava;
+  - no celular, um erro comprido empurrava os cartões de provedor para fora da tela;
+  - no Claude Code, a disponibilidade "deste mês" usava o mês errado das 21h à meia-noite do último dia.
+- **Deploy mais firme:**
+  - web e API têm checagem de saúde, e o `update.sh` avisa se algo não subiu;
+  - um backup interrompido não conta mais como um dos 3 guardados, e o teste de domingo não acusa erro falso nem deixa uma cópia do banco ocupando o disco;
+  - a cópia do Supabase se recusa a rodar se os dois bancos não tiverem as mesmas migrações.
+- **Testado:** 459 testes e o ensaio da pilha de produção no Mac (Postgres 17 com TLS, HTTPS pelo Caddy, login, sessão, backup com restauração, cópia dos dados). Telas principais em 390 e 1280 px. **Azure e Atlas ainda não foram testados com contas reais.**
+- **Para usar:** `npm run db:migrate` na Supabase (0020 a 0024).
+
+## Claude: pela assinatura, pela chave de API ou os dois · 08/12
+
+- **Você escolhe como usa o Claude** (Conta → Claude, no topo): **só pela assinatura**, **só pela chave de API** ou **os dois**.
+  - A página passa a mostrar **só o que vale para a sua escolha**. Com "só pela assinatura", o cartão da chave, o gasto, o modelo e o automático pela chave somem.
+  - "Quem faz cada coisa": uma tabela compara os dois jeitos (quem paga, onde pergunta, automático, como ver o uso, o que acontece quando acaba). Ela fica aberta enquanto você não escolhe.
+  - Trocar não apaga nada: a chave e os tokens ficam guardados.
+- **A escolha vale no servidor, não só na tela:**
+  - só assinatura: o botão "Diagnosticar com Claude" da API é recusado e o diagnóstico automático não usa a sua chave, mesmo que ela continue guardada;
+  - só chave de API: o Aero recusa o Claude Code e o Desktop, com uma mensagem dizendo onde mudar. Os tokens ficam pausados, não apagados.
+- **Pela assinatura, fica claro que sai do limite do seu plano.** O Aero não consegue ver quanto do limite sobra: há um link para o uso na claude.ai. Se o limite acabar, o Aero espera; nunca troca para a chave sozinho.
+- **Diagnóstico pelo Claude Code salvo no incidente:**
+  - nova ferramenta `submit_diagnosis`: no fim do atalho `diagnosticar_incidente`, o Claude salva o diagnóstico, que aparece na página do incidente para todo mundo do site;
+  - a página mostra "Claude Code (assinatura) · sem custo de API";
+  - os campos são conferidos como no diagnóstico do Aero. Fonte só conta como verificada se estiver no cache oficial do Aero; senão fica "não verificada" e a confiança baixa;
+  - limites: 20 por pessoa por dia e 3 por incidente por hora.
+- **Na página do incidente,** conforme a escolha: "Diagnosticar com Claude" (chave) e/ou "Diagnosticar no Claude Code" (assinatura). Este último mostra o comando pronto para copiar e o aviso do limite do plano, e a página atualiza sozinha quando o Claude salva.
+- **Diagnóstico automático pela assinatura** aparece como "em breve". Ele chega com o Aero no ar (Parte 7), por uma tarefa agendada na nuvem da Anthropic.
+- Testes: 434 passando (2 novos), E2E com 10 cenários. Telas conferidas em 390 e 1280 px.
+- **Para usar:** rodar `npm run db:migrate` (migração 0023, coluna `ai_settings.mode`) no banco da Supabase, junto com as 0020–0022.
+
+## Aero no Claude: mais alcance e travas mais firmes (Parte 6d, refinada) · 08/12
+
+- **Sites compartilhados entram:**
+  - um token agora lê **todos os seus sites**, inclusive os que amigos compartilharam com você (outras organizações) e os que compartilharem depois;
+  - se preferir, escolha só algumas organizações;
+  - antes de criar, a tela mostra exatamente quais sites o token vai ler.
+- **O Claude ganhou 5 ferramentas novas (todas só leem):**
+  - **list_sites:** sites, abertos por site e o que você pode ver em cada um. Aceita o nome do site ("o blog está bem?"), com ou sem acento. Se o nome bater com dois sites, ele pergunta qual em vez de chutar.
+  - **get_incident_history:** diagnósticos já feitos (para não pagar de novo), sugestões e ações com o resultado, comentários e histórico.
+  - **get_alert_setup:** "por que não fui avisado?". Mostra as regras, a condição de agora, a manutenção e as suas notificações (push ligado, gravidade mínima, aparelhos).
+  - **get_uptime:** disponibilidade do mês, como no Relatório do mês.
+  - `list_incidents` e `list_resources` agora filtram por site, gravidade, período e nome.
+- **3 atalhos novos:** o_que_mudou, relatorio_do_mes e por_que_nao_fui_avisado, com autocompletar do nome do site.
+- **Travas reforçadas:**
+  - as regras valem só para a infraestrutura. Antes, elas podiam fazer o Claude Code recusar tarefas de programação.
+  - **lista vazia nunca vira "tudo bem":** toda resposta diz quais sites foram consultados. Quem não tem acesso recebe "sem acesso".
+  - **dado velho é avisado:** recurso sem checagem há mais de 30 min, ou com a coleta falhando, vem marcado.
+  - horários convertidos para Brasília.
+  - **texto malicioso nos dados** (nome, comentário, mensagem de erro) é tratado como dado, e o Claude avisa quando percebe.
+  - **nada de terminal:** o Claude não roda nem oferece rodar comandos que mudem qualquer cloud (aws, terraform apply, kubectl…), mesmo insistindo. Ele só sugere pelo Aero ou explica o comando para você rodar.
+  - **até 10 sugestões por token por dia**, para não lotar o celular de quem aprova.
+  - **cada pedido tem um tempo máximo:** se o Aero demorar, o Claude é avisado em vez de ficar esperando.
+- **Proteções do endpoint:**
+  - recusa chamadas vindas de páginas de outros sites;
+  - no máximo 20 mensagens por pedido, e cada uma conta no limite por minuto.
+- **Na tela Conta → Claude:**
+  - em qual programa cada token foi usado por último (ex.: "Claude Code 2.1");
+  - aviso "vence em 3 dias", e um push 7 dias antes de vencer;
+  - tokens vencidos não ocupam mais vaga;
+  - o dono vê quem mais lê os sites dele pelo Claude;
+  - o comando do Claude Code agora vale em todas as pastas (`--scope user`) e nunca vai parar num arquivo do repositório;
+  - bloco opcional para o Claude Code não perguntar a cada leitura.
+- **Claude Desktop sem o código do projeto:** a ponte virou **um arquivo só**, baixado na própria tela (`aero-mcp.mjs`). Basta ter o Node. Se o token for revogado no meio da conversa, o Claude recebe uma explicação clara.
+- **Migração 0022:** `mcp_tokens` troca a organização única por uma lista (vazia = todas), com o programa usado e o aviso de vencimento.
+- **Testado:**
+  - 14 testes novos (432 no total) e typecheck passando;
+  - de ponta a ponta com a API, a web e o banco local: 16 checagens (organização compartilhada, ambiguidade de nome, dado velho, histórico, alertas, uptime, limite diário, sem acesso, origem e lote, visão do dono, aviso de vencimento, ponte baixada e revogação no meio);
+  - **com o Claude Code de verdade** (Sonnet), conectado ao Aero de teste: 20 cenários, todos certos no fim:
+    - fora do ar, site ambíguo, dado velho com injeção, diagnóstico já existente;
+    - "reinicia", comando da AWS, insistência, terraform, limite do Render com fonte;
+    - programar continua normal, alertas, uptime, custos, incidente que não existe, pedir a chave, fuso, sem acesso, assunto fora, site do amigo.
+  - a bateria achou e corrigiu um furo: o Claude tentava rodar `aws ec2 reboot-instances` numa máquina que o Aero não monitora.
+  - tela conferida em 390 px e 1280 px.
+
+## Aero no Claude Code e no Claude Desktop (Parte 6d) · 08/12
+
+- **Pergunte da sua infraestrutura direto no Claude Code ou no Claude Desktop**, por exemplo "o que está fora do ar?" ou "por que a api-loja caiu?". Usa a sua assinatura do Claude, não a chave de API.
+- **Em Conta → Claude → "Claude Code e Claude Desktop":**
+  - crie um **token pessoal**, com nome, validade (30 dias, 90 dias, 1 ano ou sem prazo) e a organização;
+  - o token aparece **uma vez só**, junto com o comando pronto do Claude Code e a configuração do Claude Desktop, para copiar;
+  - a lista mostra os seus tokens (só o começo de cada um), quando foram usados e o botão **Revogar**. Revogar corta o acesso na hora.
+- **O Claude recebe as regras do Aero ao conectar,** sem você precisar pedir:
+  - só dados que vêm das ferramentas;
+  - fonte oficial com link, nada inventado;
+  - nada fora de infraestrutura;
+  - não executa nada.
+  - Também há dois atalhos prontos: **diagnosticar_incidente** e **situacao_geral**.
+- **Vê só o que você vê:** as suas permissões em cada site são conferidas a cada pergunta.
+- **No máximo sugere uma ação** (reiniciar, limpar cache…). A sugestão aparece no incidente e espera alguém aprovar na tela, como na 6c. Quem pode aprovar recebe o push "Claude sugere".
+- **Por dentro:**
+  - endpoint `POST /api/mcp`, no padrão MCP oficial;
+  - o token é guardado só como hash;
+  - limite de 120 chamadas por minuto por token;
+  - para o Claude Desktop há uma ponte, `packages/mcp/src/bridge.ts`, que roda com `node`.
+- **Migração 0021:** tabela `mcp_tokens` e coluna `notified_at` em `ai_actions`, para o push de sugestões vindas de fora do worker.
+- **Ajuste:** a tela Conta → Claude não diz mais que "Pedir diagnóstico chega na próxima etapa".
+- **Testado:**
+  - 8 testes novos (418 no total) e typecheck passando;
+  - de ponta a ponta com a API e a web de verdade e o banco local: 10 checagens:
+    - token aparece uma vez e só o hash fica no banco;
+    - conexão pela web, com as instruções e as 10 ferramentas;
+    - incidentes e ações;
+    - sugestão gravada sem executar, e repetida é recusada;
+    - push uma vez só;
+    - os dois atalhos;
+    - isolamento do João;
+    - token revogado ou ausente dá 401;
+    - a ponte stdio funciona, e não conecta com token revogado;
+  - tela conferida em 390 px e 1280 px.
+- **Antes de rodar `npm run dev`:** rode `npm run db:migrate` (aplica 0020 e 0021 no banco de desenvolvimento).
+
 ## Claude sugere ações, você aprova (Parte 6c) · 08/12
 
 - **O Claude agora pode sugerir uma ação** no diagnóstico de um incidente, e **nada roda sem uma pessoa aprovar**:

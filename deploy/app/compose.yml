@@ -7,6 +7,8 @@ name: aero
 x-app: &app
   image: aero:latest
   restart: unless-stopped
+  # Repassa o sinal de parada: reiniciar fica rápido e o worker termina o que está fazendo.
+  init: true
   env_file: ${AERO_ENV_FILE:-.env}
   environment:
     NODE_ENV: production
@@ -41,6 +43,12 @@ services:
     command: ["/app/node_modules/.bin/next", "start", "-p", "3000", "-H", "0.0.0.0"]
     depends_on: [api]
     mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/entrar').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 10s
+      start_period: 40s
+      retries: 4
 
   api:
     <<: *app
@@ -53,6 +61,12 @@ services:
       PORT: "4000"
     depends_on: [redis]
     mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 10s
+      start_period: 40s
+      retries: 4
 
   worker:
     <<: *app

@@ -1,6 +1,6 @@
 import type { MetricPoint, ProviderId, Resource, Result } from "../types";
 
-/** Month-to-date spend (AWS Cost Explorer). Account-wide: providers don't split it per site. */
+/** Month-to-date spend (AWS Cost Explorer, Azure Cost Management). Account-wide: providers don't split it per site. */
 export interface CostSummary {
   currency: string;
   monthToDate: number;
@@ -37,6 +37,8 @@ export interface SyncUsage {
   objectStorageRequests?: number;
   /** Cloudflare R2 bucket listings (may count as Class A: 1 million a month free, then US$ 4,50 per million). */
   r2ListRequests?: number;
+  /** Azure Monitor metric calls (1 million a month free, then US$ 0,01 per 1,000). Syncs with a metric window. */
+  azureMetricCalls?: number;
 }
 
 /** Complete metric periods to fetch now: [start, end). Disjoint windows = no duplicated samples. */
@@ -93,6 +95,8 @@ export interface CloudConnector<C = unknown> {
   lagSec: number;
   /** Furthest back to fetch after downtime or on the first sync. */
   maxBackfillSec: number;
+  /** Has costs to read (`wantCost`). */
+  readsCost?: boolean;
   /** Shape check of what the person typed (no network). */
   parseCredentials(input: unknown): Result<C>;
   sync(creds: C, opts: SyncOptions): Promise<SyncResult>;

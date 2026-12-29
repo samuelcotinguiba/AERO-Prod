@@ -32,6 +32,8 @@ npm run db:migrate              # cria tabelas, hypertable e agregado de 5 min
 npm run dev                     # web :3000 · api :4000 · worker
 ```
 
+Para abrir também no celular, no mesmo Wi-Fi: `python3 app.py` ([detalhes](docs/desenvolvimento.md#abrir-no-celular-rede-local)).
+
 Testes: `npx vitest run` · Typecheck: `npm run typecheck` · Telas sem banco: ver [modo demonstração](docs/desenvolvimento.md#modo-demonstração-sem-banco)
 
 **Documentação completa:** [docs/README.md](docs/README.md) · [CHANGELOG](CHANGELOG.md)

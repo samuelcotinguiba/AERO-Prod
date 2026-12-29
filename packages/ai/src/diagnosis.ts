@@ -56,7 +56,7 @@ export const SUBMIT_TOOL = {
   },
 } as const;
 
-const submitSchema = z.object({
+export const submitSchema = z.object({
   summary: z.string().min(1).max(1200),
   probable_cause: z.string().max(1200),
   confidence: z.enum(["low", "medium", "high"]),

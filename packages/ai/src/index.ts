@@ -46,6 +46,18 @@ export const EFFORTS = [
 export type Effort = (typeof EFFORTS)[number]["id"];
 export const EFFORT_IDS = EFFORTS.map((e) => e.id) as [Effort, ...Effort[]];
 
+/**
+ * How a person uses Claude in Aero (Conta → Claude). "subscription": Claude Code/Desktop reads Aero through the
+ * MCP tokens and spends the person's plan limit, no key; "api": Aero calls Claude with the person's key and pays
+ * per use; "both". Null = not chosen yet: nothing is blocked.
+ */
+export const AI_MODES = ["subscription", "api", "both"] as const;
+export type AiMode = (typeof AI_MODES)[number];
+/** Aero may call Claude with this person's key (diagnose button, automatic diagnosis). */
+export const usesApi = (mode: string | null | undefined) => mode !== "subscription";
+/** This person's Claude Code/Desktop tokens may read Aero. */
+export const usesSubscription = (mode: string | null | undefined) => mode !== "api";
+
 export const AUTO_MODES = ["off", "critical"] as const;
 export type AutoMode = (typeof AUTO_MODES)[number];
 

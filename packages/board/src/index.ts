@@ -307,7 +307,7 @@ export function describeActivity(e: Pick<ActivityEntry, "action" | "meta">): str
     case "incident.reopened":
       return m.viaCard ? `reabriu o incidente ao tirar ${m.viaCard} de Concluído` : "reabriu o incidente";
     case "incident.diagnosed":
-      return "pediu um diagnóstico ao Claude";
+      return m.via === "mcp" ? "salvou um diagnóstico feito no Claude Code (assinatura)" : "pediu um diagnóstico ao Claude";
     case "incident.diagnosis_failed":
       return "pediu um diagnóstico ao Claude, que não terminou";
     // Parte 6c: actions proposed by Claude, decided by a person.
@@ -325,6 +325,10 @@ export function describeActivity(e: Pick<ActivityEntry, "action" | "meta">): str
       return `a sugestão "${m.label}" em ${m.resource} expirou sem resposta`;
     case "integration.actions_updated":
       return "mudou as ações do Claude de uma integração";
+    case "mcp.token_created":
+      return `criou o token "${m.name}" para o Claude Code / Desktop`;
+    case "mcp.token_revoked":
+      return `revogou o token "${m.name}" do Claude Code / Desktop`;
     default:
       return e.action;
   }

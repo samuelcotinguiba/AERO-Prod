@@ -1,5 +1,5 @@
 /**
- * Cloud collection (AWS, Cloudflare, Supabase):
+ * Cloud collection (every provider in @aero/connectors/cloud):
  *  - scheduleDueSyncs: every tick, one "sync" job per integration whose interval has passed;
  *  - runSync: decrypt credentials, discover + collect in one pass, upsert resources, write the
  *    metric window, record state changes, and leave a clear message on the integration if it fails.
@@ -9,6 +9,7 @@ import { bumpSyncStats, rollCostHistory, type CostMonth, type SyncStats } from "
 import type { Queue } from "bullmq";
 import { schema, type Db } from "@aero/db";
 import {
+  CLOUD_PROVIDER_IDS,
   ConnectorError,
   cloudConnector,
   collectWindow,
@@ -24,7 +25,6 @@ import { worstOf, type HealthStatus } from "@aero/connectors";
 import { decryptSecret, loadMasterKeys, secretContext, type Envelope } from "@aero/crypto";
 
 const { integrations, resources, metrics, events, siteResources } = schema;
-const CLOUD = ["aws", "cloudflare", "supabase", "render", "oracle"] as const;
 /** Cost Explorer charges US$ 0,01 per call and updates a few times a day: twice a day is plenty. */
 export const COST_REFRESH_MS = 12 * 3600_000;
 
@@ -57,7 +57,7 @@ export async function scheduleDueSyncs(db: Db, queue: Queue, now = new Date()) {
     .from(integrations)
     .where(
       and(
-        inArray(integrations.provider, [...CLOUD]),
+        inArray(integrations.provider, CLOUD_PROVIDER_IDS),
         // Manual (0): only after "Coletar agora", which clears lastSyncAt.
         or(isNull(integrations.lastSyncAt), and(gt(integrations.pollIntervalSec, 0), lt(integrations.lastSyncAt, sql`${now.toISOString()}::timestamptz - make_interval(secs => ${integrations.pollIntervalSec} - 2)`))),
       ),
@@ -79,6 +79,12 @@ export async function scheduleDueSyncs(db: Db, queue: Queue, now = new Date()) {
   return due.length;
 }
 
+/**
+ * Merges into integrations.meta in the database instead of writing the whole object back: a sync takes seconds, and
+ * what someone changed on the screen meanwhile (actions allowed, "recursos novos entram neste site") must survive.
+ */
+const mergeMeta = (patch: IntegrationMeta) => sql`coalesce(${integrations.meta}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb`;
+
 /** `resolve` is swappable so the whole flow can run against recorded responses. */
 export async function runSync(db: Db, integrationId: string, now = new Date(), resolve: (p: CloudProviderId) => CloudConnector<unknown> = cloudConnector) {
   const [integ] = await db.select().from(integrations).where(eq(integrations.id, integrationId));
@@ -95,7 +101,7 @@ export async function runSync(db: Db, integrationId: string, now = new Date(), r
     const message = "A chave guardada não abre com a MASTER_KEY atual. Se a MASTER_KEY mudou, coloque a antiga em MASTER_KEY_PREVIOUS; senão, use Trocar chave.";
     await db
       .update(integrations)
-      .set({ status: "down", lastError: message, lastSyncAt: now, meta: { ...meta, failing: true, syncStats: bumpSyncStats(meta.syncStats, now, false) } })
+      .set({ status: "down", lastError: message, lastSyncAt: now, meta: mergeMeta({ failing: true, syncStats: bumpSyncStats(meta.syncStats, now, false) }) })
       .where(eq(integrations.id, integ.id));
     return { error: message };
   }
@@ -103,14 +109,14 @@ export async function runSync(db: Db, integrationId: string, now = new Date(), r
   if (!parsed.ok) {
     await db
       .update(integrations)
-      .set({ status: "down", lastError: parsed.error, lastSyncAt: now, meta: { ...meta, failing: true, syncStats: bumpSyncStats(meta.syncStats, now, false) } })
+      .set({ status: "down", lastError: parsed.error, lastSyncAt: now, meta: mergeMeta({ failing: true, syncStats: bumpSyncStats(meta.syncStats, now, false) }) })
       .where(eq(integrations.id, integ.id));
     return { error: parsed.error };
   }
 
   const window = collectWindow(integ.metricsCursor, now, connector);
   const lastCost = meta.cost?.fetchedAt ? new Date(meta.cost.fetchedAt).getTime() : 0;
-  const wantCost = integ.provider === "aws" && now.getTime() - lastCost >= COST_REFRESH_MS;
+  const wantCost = !!connector.readsCost && now.getTime() - lastCost >= COST_REFRESH_MS;
 
   let result;
   try {
@@ -122,7 +128,7 @@ export async function runSync(db: Db, integrationId: string, now = new Date(), r
     const status = err instanceof ConnectorError && err.kind === "network" ? integ.status : "down";
     await db
       .update(integrations)
-      .set({ status, lastError: message, lastSyncAt: now, meta: { ...meta, failing: true, syncStats: bumpSyncStats(meta.syncStats, now, false) } })
+      .set({ status, lastError: message, lastSyncAt: now, meta: mergeMeta({ failing: true, syncStats: bumpSyncStats(meta.syncStats, now, false) }) })
       .where(eq(integrations.id, integ.id));
     return { error: message };
   }
@@ -228,7 +234,6 @@ export async function runSync(db: Db, integrationId: string, now = new Date(), r
   // Cursor moves only after the samples are written: a failed insert retries the same window.
   await Promise.all(writes);
   const nextMeta: IntegrationMeta = {
-    ...meta,
     failing: false,
     syncStats: bumpSyncStats(meta.syncStats, now, true),
     ...(result.cost ? { costHistory: rollCostHistory(meta.costHistory, meta.cost, result.cost) } : {}),
@@ -245,7 +250,7 @@ export async function runSync(db: Db, integrationId: string, now = new Date(), r
       lastError: result.warnings.length ? result.warnings.join(" · ") : null,
       lastSyncAt: now,
       metricsCursor: window?.end ?? integ.metricsCursor,
-      meta: nextMeta,
+      meta: mergeMeta(nextMeta),
     })
     .where(eq(integrations.id, integ.id));
   return {

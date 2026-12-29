@@ -10,45 +10,18 @@
  * Nothing here runs an action that a person did not approve: only `approved` rows are ever claimed.
  */
 import { and, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
-import { ActionError, actionDef, actionsFor, executeAction, isActionId, ACTION_STALE_MS, PROPOSAL_TTL_MS, type ActionCreds, type ActionDeps } from "@aero/connectors/actions";
+import { ActionError, actionDef, executeAction, isActionId, ACTION_STALE_MS, PROPOSAL_TTL_MS, type ActionCreds, type ActionDeps } from "@aero/connectors/actions";
 import { safeErrorText } from "@aero/connectors/cloud";
-import type { HealthStatus } from "@aero/connectors";
 import { decryptSecret, loadMasterKeys, secretContext, type Envelope } from "@aero/crypto";
 import { schema, type Db } from "@aero/db";
-import type { ActionOption, Proposal } from "@aero/mcp";
+import type { OptionRow, Proposal } from "@aero/mcp";
 import type { PushSender } from "@aero/notify/push";
 import { notifyActionProposed } from "./notifications";
 
-const { aiActions, integrations, resources, siteResources, incidents, activityLog } = schema;
+const { aiActions, integrations, resources, incidents, activityLog } = schema;
 
 let masterKeys: Buffer[] | null = null;
 const keys = () => (masterKeys ??= loadMasterKeys());
-
-export interface OptionRow extends ActionOption {
-  integrationId: string;
-}
-
-/** What Claude may propose for an incident of this site, right now. */
-export async function actionOptions(db: Db, siteId: string): Promise<OptionRow[]> {
-  const rows = await db
-    .select({ id: resources.id, name: resources.name, kind: resources.kind, status: resources.status, meta: resources.meta, integrationId: integrations.id, provider: integrations.provider, integMeta: integrations.meta })
-    .from(siteResources)
-    .innerJoin(resources, eq(resources.id, siteResources.resourceId))
-    .innerJoin(integrations, eq(integrations.id, resources.integrationId))
-    .where(and(eq(siteResources.siteId, siteId), isNotNull(integrations.actionCredentials)));
-  return rows.flatMap((r) => {
-    if ((r.meta as { missingSince?: string } | null)?.missingSince) return [];
-    const allowed = ((r.integMeta ?? {}) as { allowedActions?: string[] }).allowedActions ?? [];
-    return actionsFor({ provider: r.provider, kind: r.kind, status: r.status as HealthStatus }, allowed).map((a) => ({
-      actionId: a.id,
-      resourceId: r.id,
-      resourceName: r.name,
-      label: a.label,
-      effect: a.effect,
-      integrationId: r.integrationId,
-    }));
-  });
-}
 
 /** Proposals of one diagnosis → ai_actions + history + one push. Returns how many were saved. */
 export async function saveProposals(
@@ -72,6 +45,8 @@ export async function saveProposals(
             siteId: p.incident.siteId,
             proposedBy: p.proposedBy,
             expiresAt: new Date(now.getTime() + PROPOSAL_TTL_MS),
+            // Pushed right below; proposals made through MCP have it null and are pushed by the tick.
+            notifiedAt: now,
           },
         ]
       : [];
@@ -206,9 +181,43 @@ export async function runAction(db: Db, row: ActionRow, deps: ActionDeps = {}, n
   }
 }
 
-/** Tick: housekeeping, then run up to `max` approved actions (one at a time). */
-export async function runApprovedActions(db: Db, max = 3, deps: ActionDeps = {}) {
+/**
+ * Proposals made through aero-mcp (Claude Code / Desktop, Parte 6d) are saved by the API, which has no push:
+ * here they get their "Claude sugere" push, one per incident. Marked first, so a crash never pushes twice.
+ */
+export async function notifyPendingProposals(db: Db, send?: PushSender) {
+  const marked = await db
+    .update(aiActions)
+    .set({ notifiedAt: new Date() })
+    .where(and(eq(aiActions.status, "proposed"), sql`${aiActions.notifiedAt} is null`))
+    .returning({ incidentId: aiActions.incidentId, actionId: aiActions.actionId, resourceId: aiActions.resourceId, siteId: aiActions.siteId });
+  if (!marked.length) return 0;
+  const names = await resourceNames(
+    db,
+    marked.map((m) => m.resourceId),
+  );
+  const byIncident = new Map<string, typeof marked>();
+  for (const m of marked) if (m.incidentId && m.siteId) byIncident.set(m.incidentId, [...(byIncident.get(m.incidentId) ?? []), m]);
+  const incs = byIncident.size ? await db.select({ id: incidents.id, siteId: incidents.siteId, severity: incidents.severity }).from(incidents).where(inArray(incidents.id, [...byIncident.keys()])) : [];
+  await Promise.all(
+    incs
+      .filter((i) => i.siteId)
+      .map((i) =>
+        notifyActionProposed(
+          db,
+          { id: i.id, siteId: i.siteId!, severity: i.severity },
+          byIncident.get(i.id)!.map((m) => ({ label: isActionId(m.actionId) ? actionDef(m.actionId).label : m.actionId, resourceName: names.get(m.resourceId ?? "") ?? "recurso" })),
+          send,
+        ).catch((e) => console.error(`[actions] push "Claude sugere" falhou: ${(e as Error).message}`)),
+      ),
+  );
+  return marked.length;
+}
+
+/** Tick: housekeeping, pushes for MCP proposals, then run up to `max` approved actions (one at a time). */
+export async function runApprovedActions(db: Db, max = 3, deps: ActionDeps = {}, send?: PushSender) {
   await expireActions(db);
+  await notifyPendingProposals(db, send);
   const done = [];
   for (let i = 0; i < max; i++) {
     const row = await claimApproved(db);

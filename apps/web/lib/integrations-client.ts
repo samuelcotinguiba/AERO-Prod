@@ -1,6 +1,7 @@
 "use client";
 
 import { ApiError, api } from "./api";
+import { CLOUD_PROVIDERS } from "./integrations";
 import type { CloudIntegration, CloudProvider, ProbePreview, SiteIntegrationsView } from "./integrations";
 
 type Creds = Record<string, string>;
@@ -135,6 +136,19 @@ const PREVIEW: Record<CloudProvider, ProbePreview> = {
     warnings: [],
     resources: [{ externalId: "ocid1.instance.oc1.sa-saopaulo-1.demo", kind: "oci.instance", kindLabel: "instância", name: "aero-prod", region: "sa-saopaulo-1", status: "healthy" }],
   },
+  azure: {
+    account: "Pay-As-You-Go",
+    warnings: [],
+    resources: [
+      { externalId: "az1", kind: "azure.vm", kindLabel: "VM", name: "api-azure", region: "brazilsouth", status: "healthy" },
+      { externalId: "az2", kind: "azure.webapp", kindLabel: "app web", name: "loja-web", region: "brazilsouth", status: "healthy" },
+    ],
+  },
+  "mongodb-atlas": {
+    account: "projeto Loja",
+    warnings: [],
+    resources: [{ externalId: "at1", kind: "atlas.cluster", kindLabel: "cluster", name: "Cluster0", region: "SA_EAST_1", status: "healthy" }],
+  },
 };
 
 const demo: typeof real = {
@@ -154,7 +168,7 @@ const demo: typeof real = {
     const integ: CloudIntegration = {
       id: crypto.randomUUID(),
       provider: body.provider,
-      name: body.name || `${body.provider === "aws" ? "AWS" : body.provider === "cloudflare" ? "Cloudflare" : "Supabase"} · ${p.account}`,
+      name: body.name || `${CLOUD_PROVIDERS[body.provider].name} · ${p.account}`,
       status: "unknown",
       account: p.account,
       lastSyncAt: null,

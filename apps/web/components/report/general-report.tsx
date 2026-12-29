@@ -186,7 +186,7 @@ export function GeneralReportView({ r, month }: { r: GeneralReport; month: strin
               ))}
             </ul>
           ) : (
-            <p className="text-[13px] text-ink-soft">{r.costs.cloudAllowed ? "Nenhuma conta de nuvem com custo neste mês (hoje o Aero lê o custo da AWS)." : "Você não vê custos de nuvem nestes sites."}</p>
+            <p className="text-[13px] text-ink-soft">{r.costs.cloudAllowed ? "Nenhuma conta de nuvem com custo neste mês (o Aero lê o custo da AWS e do Azure)." : "Você não vê custos de nuvem nestes sites."}</p>
           )}
           <div className="flex flex-col gap-1 rounded-[10px] border border-line px-3 py-2.5">
             <span className="flex flex-wrap items-baseline justify-between gap-2">

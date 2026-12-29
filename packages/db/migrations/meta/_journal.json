@@ -148,6 +148,34 @@
       "when": 1796761028555,
       "tag": "0020_ai_actions",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796764056232,
+      "tag": "0021_mcp_tokens",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796765706888,
+      "tag": "0022_mcp_tokens_orgs",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796768602444,
+      "tag": "0023_ai_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798466155026,
+      "tag": "0024_azure_atlas_facts",
+      "breakpoints": true
     }
   ]
 }

@@ -7,7 +7,7 @@
 import { eq } from "drizzle-orm";
 import type { Queue } from "bullmq";
 import { schema, type Db } from "@aero/db";
-import { describeChange, isDue, nextState, probe, type HealthStatus, type ProbeResult } from "@aero/connectors";
+import { describeChange, guardTarget, isDue, nextState, probe, type HealthStatus, type ProbeResult } from "@aero/connectors";
 import { decryptSecret, loadMasterKeys, secretContext, type Envelope } from "@aero/crypto";
 
 const { resources, metrics, events, integrations } = schema;
@@ -64,7 +64,7 @@ export async function runCheck(db: Db, resourceId: string) {
   // Never probe without the saved Authorization header: it would test a different thing.
   const result: ProbeResult = sealedError
     ? { status: "down", latencyMs: 0, error: sealedError }
-    : await probe(meta.url, { expectStatus: meta.expectStatus, timeoutMs: meta.timeoutMs, slowMs: meta.slowMs, headers });
+    : await probe(meta.url, { expectStatus: meta.expectStatus, timeoutMs: meta.timeoutMs, slowMs: meta.slowMs, headers, checkUrl: guardTarget });
   const now = new Date();
   const state = nextState({ status: r.status as HealthStatus, failStreak: meta.failStreak ?? 0, slowStreak: meta.slowStreak, fastStreak: meta.fastStreak }, result);
 

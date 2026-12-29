@@ -50,6 +50,7 @@ describe("actionOut", () => {
     expiresAt: later,
     startedAt: null,
     finishedAt: null,
+    notifiedAt: null,
   };
 
   it("labels in pt-BR and says whether it still waits", () => {

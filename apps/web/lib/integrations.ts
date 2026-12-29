@@ -1,9 +1,9 @@
-// Cloud integrations (AWS, Cloudflare, Supabase, Render, Oracle): shared types, the provider catalog shown on the
+// Cloud integrations (AWS, Cloudflare, Supabase, Render, Oracle, Azure, MongoDB Atlas): shared types, the provider catalog shown on the
 // "Conectar" screen, and how the overview turns API data into provider cards.
 import type { HealthStatus } from "@aero/connectors";
 import type { ProviderSummary } from "./mock";
 
-export type CloudProvider = "aws" | "cloudflare" | "supabase" | "render" | "oracle";
+export type CloudProvider = "aws" | "cloudflare" | "supabase" | "render" | "oracle" | "azure" | "mongodb-atlas";
 
 export interface CostSummary {
   currency: string;
@@ -172,11 +172,11 @@ export const CLOUD_PROVIDERS: Record<CloudProvider, ProviderInfo> = {
     fields: [{ key: "apiKey", label: "API key", placeholder: "rnd_…", secret: true }],
     steps: [
       "No Render, abra Account Settings → API Keys (dashboard.render.com/u/settings#api-keys).",
-      "Clique em Create API Key, dê o nome Aero e copie a chave (começa com rnd_).",
+      "Clique em Create API Key, dê o nome Aero, escolha a permissão Read only e copie a chave (começa com rnd_).",
       "Cole aqui. O Aero só lê: não faz deploy, não reinicia e não muda nada.",
     ],
     permissions: ["Serviços · leitura", "Deploys · leitura", "Eventos · leitura", "Métricas · leitura"],
-    note: "A API key do Render dá acesso total à conta (o Render não tem chave só de leitura). O Aero guarda cifrada e só faz leituras.",
+    note: "Use uma chave Read only. Uma chave All também funciona, mas poderia mudar tudo na conta. O Aero guarda cifrada e, com esta chave, só faz leituras.",
     sleepNotice:
       "Plano free: o serviço desliga sozinho depois de ~15 min sem acesso e liga de novo na próxima visita (leva até ~1 min). No Aero ele aparece como Dormindo, sem alerta. Esta integração lê tudo pela API e não acessa o site, então não acorda a máquina nem gasta as 750 horas grátis do mês. Por isso, não adicione o endereço do Render no Uptime HTTP.",
     every: "a cada 5 min",
@@ -206,6 +206,48 @@ export const CLOUD_PROVIDERS: Record<CloudProvider, ProviderInfo> = {
       "Always Free: a Oracle pode recuperar instância grátis que fica 7 dias ociosa (CPU no percentil 95, rede e, nas A1, memória abaixo de 20%). O Aero avisa no recurso quando a máquina passa o dia abaixo disso.",
     every: "a cada 5 min",
   },
+  azure: {
+    id: "azure",
+    name: "Azure",
+    monogram: "AZ",
+    reads: "Máquinas virtuais e App Service (apps e funções): estado, CPU, memória, requisições e erros a cada 5 min, e o custo do mês.",
+    fields: [
+      { key: "subscriptionId", label: "ID da assinatura", placeholder: "1a2b3c4d-…", secret: false },
+      { key: "tenantId", label: "ID do diretório (locatário)", placeholder: "1a2b3c4d-…", secret: false },
+      { key: "clientId", label: "ID do aplicativo (cliente)", placeholder: "1a2b3c4d-…", secret: false },
+      { key: "clientSecret", label: "Segredo do cliente", placeholder: "coluna Valor", secret: true, hint: "o Valor, não o ID do segredo" },
+    ],
+    steps: [
+      "No portal do Azure, abra Microsoft Entra ID → Registros de aplicativo → Novo registro e crie o aplicativo aero-leitura.",
+      "Na Visão geral dele, copie o ID do aplicativo (cliente) e o ID do diretório (locatário).",
+      "Em Certificados e segredos → Novo segredo do cliente, crie o segredo e copie a coluna Valor. Ela só aparece uma vez.",
+      "Em Assinaturas → (a sua), copie o ID da assinatura.",
+      "Na mesma assinatura, abra Controle de acesso (IAM) → Adicionar atribuição de função e dê ao aplicativo as funções Leitor e Leitor de Gerenciamento de Custos.",
+    ],
+    permissions: ["Leitor (Reader)", "Leitor de Gerenciamento de Custos (Cost Management Reader)"],
+    note: "Ler as métricas é grátis até 1 milhão de chamadas por mês. O segredo tem prazo de validade: quando vencer, crie outro e use Trocar chave.",
+    every: "a cada 5 min",
+  },
+  "mongodb-atlas": {
+    id: "mongodb-atlas",
+    name: "MongoDB Atlas",
+    monogram: "MD",
+    reads: "Clusters de todos os projetos: estado, nó primário, conexões, operações por segundo e CPU (nos dedicados). Não entra no banco nem lê os seus dados.",
+    fields: [
+      { key: "clientId", label: "Client ID", placeholder: "da conta de serviço", secret: false },
+      { key: "clientSecret", label: "Client Secret", placeholder: "aparece uma vez no Atlas", secret: true },
+    ],
+    steps: [
+      "No Atlas, abra a organização → Access Manager → Applications → Service Accounts e crie a conta aero-leitura.",
+      "Dê a ela só a função Organization Read Only (ou, dentro de um projeto, Project Read Only).",
+      "Escolha a validade do segredo (até 365 dias) e copie o Client ID e o Client Secret. O Secret só aparece uma vez.",
+      "Na API Access List da conta de serviço, acrescente o IP público do servidor do Aero. Sem isso, o Atlas recusa as leituras.",
+    ],
+    permissions: ["Organization Read Only", "ou Project Read Only"],
+    note: "O segredo vence na data escolhida: gere outro na mesma conta de serviço e use Trocar chave.",
+    sleepNotice: "Cluster grátis (M0): o Atlas pausa depois de 30 dias sem nenhuma conexão. No Aero ele aparece como Dormindo, sem alerta. A leitura do Aero não conta como conexão, então não o mantém acordado.",
+    every: "a cada 5 min",
+  },
 };
 
 /** Poll choices (same as POLL_INTERVALS in @aero/connectors/cloud; the web app doesn't import the SDKs). 0 = manual. */
@@ -233,6 +275,7 @@ export interface SyncUsage {
   costExplorerRequests?: number;
   objectStorageRequests?: number;
   r2ListRequests?: number;
+  azureMetricCalls?: number;
 }
 
 /**
@@ -241,9 +284,10 @@ export interface SyncUsage {
  * - Cost Explorer API: US$ 0,01 per request (aws.amazon.com/aws-cost-management/aws-cost-explorer/pricing);
  * - OCI Object Storage: 50,000 requests a month in Always Free (docs.oracle.com, Always Free Resources);
  * - R2 Class A (ListBuckets): 1 million a month free, then US$ 4,50 per million (developers.cloudflare.com/r2/pricing).
+ * - Azure Monitor platform metric queries: 1 million calls a month free, then US$ 0,01 per 1,000 (Azure Retail Prices API, 28/12/2026).
  */
-export const API_PRICES = { cloudwatchMetricUsd: 0.01 / 1000, costExplorerRequestUsd: 0.01, r2ClassAMillionUsd: 4.5 } as const;
-export const API_FREE = { ociObjectStorage: 50_000, r2ClassA: 1_000_000 } as const;
+export const API_PRICES = { cloudwatchMetricUsd: 0.01 / 1000, costExplorerRequestUsd: 0.01, r2ClassAMillionUsd: 4.5, azureMetricCallUsd: 0.01 / 1000 } as const;
+export const API_FREE = { ociObjectStorage: 50_000, r2ClassA: 1_000_000, azureMetricCalls: 1_000_000 } as const;
 const MONTH_SEC = 30 * 86_400;
 /** AWS reads the month's cost at most every 12 h (COST_REFRESH_MS in the worker). */
 const COST_REFRESH_SEC = 12 * 3600;
@@ -319,6 +363,17 @@ export function pollEstimate(provider: CloudProvider, intervalSec: number, usage
     lines.push("API do Supabase: sem cobrança por leitura; limite de 120 por minuto.");
   } else if (provider === "render") {
     lines.push("API do Render: sem cobrança por leitura; limite de 400 leituras por minuto. Não acorda o serviço.");
+  } else if (provider === "azure") {
+    if (usage?.azureMetricCalls === undefined) lines.push("Azure Monitor: o uso aparece depois da primeira coleta com métricas (1 milhão de chamadas grátis/mês).");
+    else {
+      const n = usage.azureMetricCalls * runs(300);
+      const over = manual ? 0 : Math.max(0, n - API_FREE.azureMetricCalls) * API_PRICES.azureMetricCallUsd;
+      usd += over;
+      lines.push(manual ? `Azure Monitor: ${int(usage.azureMetricCalls)} chamadas por coleta (1 milhão grátis/mês)` : `Azure Monitor: ≈ ${compactPt(n)} chamadas/mês, de 1 milhão grátis${over ? ` = ${fmtUsd(over)}/mês` : ""}`);
+    }
+    lines.push("Lista de VMs e apps: sem cobrança por leitura. O custo do mês é lido no máximo a cada 12 h.");
+  } else if (provider === "mongodb-atlas") {
+    lines.push("API de administração do Atlas: não achamos preço por leitura na documentação; há limite de requisições por minuto. O Aero não se conecta ao banco nem lê os seus dados.");
   }
 
   const short = pending ? "custo após a 1ª coleta" : usd === 0 ? "grátis" : `≈ ${fmtUsd(usd)}${manual ? " por coleta" : "/mês"}`;
@@ -362,15 +417,23 @@ export function cloudProviderCards(cards: CloudCard[], scopeIds: Set<string>, fa
   });
 }
 
-/** Month-to-date across the AWS accounts touching sites in scope where the person may see costs. */
+/**
+ * Month-to-date across the accounts (AWS, Azure) touching sites in scope where the person may see costs. Only accounts
+ * billed in the same currency are added up (the one with most accounts; USD on a tie); the rest go in `others`.
+ */
 export function cloudCost(costs: CloudOverview["costs"], allowed: Set<string>) {
   const list = costs.filter((c) => c.siteIds.some((s) => allowed.has(s)));
   if (!list.length) return null;
-  const forecasts = list.map((c) => c.cost.forecast);
+  const groups = new Map<string, typeof list>();
+  for (const c of list) groups.set(c.cost.currency, [...(groups.get(c.cost.currency) ?? []), c]);
+  const [main, ...rest] = [...groups.entries()].sort((a, b) => b[1].length - a[1].length || Number(b[0] === "USD") - Number(a[0] === "USD"));
+  const total = (l: typeof list) => l.reduce((a, c) => a + c.cost.monthToDate, 0);
+  const forecasts = main![1].map((c) => c.cost.forecast);
   return {
-    amount: list.reduce((a, c) => a + c.cost.monthToDate, 0),
+    amount: total(main![1]),
     forecast: forecasts.every((f) => f !== null) ? forecasts.reduce((a, f) => a + f!, 0) : null,
-    currency: list[0]!.cost.currency,
-    accounts: list.length,
+    currency: main![0],
+    accounts: main![1].length,
+    ...(rest.length ? { others: rest.map(([currency, l]) => ({ currency, amount: total(l) })) } : {}),
   };
 }
