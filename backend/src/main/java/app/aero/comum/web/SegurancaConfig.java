@@ -1,5 +1,6 @@
 package app.aero.comum.web;
 
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.context.annotation.Bean;
@@ -16,6 +17,8 @@ class SegurancaConfig {
 	SecurityFilterChain seguranca(HttpSecurity http) throws Exception {
 		return http
 				.authorizeHttpRequests(rotas -> rotas
+						// O Spring encaminha os erros para /error: bloqueado, um 405 ou 500 viraria 401.
+						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 						.requestMatchers("/health").permitAll()
 						.anyRequest().authenticated())
 				.sessionManagement(sessao -> sessao.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

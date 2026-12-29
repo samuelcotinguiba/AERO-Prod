@@ -30,9 +30,14 @@ class SegurancaTests {
 	}
 
 	@Test
+	void erroEmRotaLiberadaNaoViraFaltaDeLogin() throws Exception {
+		assertThat(chamar("POST", "/health").statusCode()).isEqualTo(405);
+	}
+
+	@Test
 	void oRestoResponde401SemCriarSessao() throws Exception {
 		for (String metodo : new String[] { "GET", "POST" }) {
-			for (String rota : new String[] { "/api/me", "/logout", "/qualquer" }) {
+			for (String rota : new String[] { "/api/me", "/logout", "/qualquer", "/error" }) {
 				var resposta = chamar(metodo, rota);
 
 				assertThat(resposta.statusCode()).as(metodo + " " + rota).isEqualTo(401);
