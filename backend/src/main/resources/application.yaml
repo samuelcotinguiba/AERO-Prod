@@ -22,3 +22,5 @@ server:
 aero:
   # Sem valor padrão de propósito: sem o segredo, o backend não sobe.
   auth-secret: ${BETTER_AUTH_SECRET}
+  # Leituras por minuto e por cliente, com a mesma variável do Node. Escritas são sempre 60.
+  limite-de-leituras: ${RATE_LIMIT_API_PER_MIN:300}

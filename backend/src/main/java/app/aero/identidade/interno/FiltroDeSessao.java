@@ -43,7 +43,7 @@ class FiltroDeSessao extends OncePerRequestFilter {
 	}
 
 	/** O primeiro nome presente decide: com o __Secure-, o outro é ignorado, mesmo que o primeiro não valha. */
-	private static Optional<String> lerCookie(HttpServletRequest pedido) {
+	static Optional<String> lerCookie(HttpServletRequest pedido) {
 		Cookie[] cookies = pedido.getCookies();
 		if (cookies == null) {
 			return Optional.empty();
