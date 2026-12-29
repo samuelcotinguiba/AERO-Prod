@@ -14,8 +14,10 @@ import static app.aero.sites.Permissao.VER_METRICAS;
 import static app.aero.sites.Permissao.VER_QUADRO;
 import static app.aero.sites.Permissao.VER_SITE;
 
+import java.util.ArrayList;
 import java.util.Collections;
-import java.util.EnumSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 import com.fasterxml.jackson.annotation.JsonValue;
@@ -23,20 +25,21 @@ import com.fasterxml.jackson.annotation.JsonValue;
 /** Papel de uma pessoa num site. Cada um tem tudo do anterior e mais um pouco. */
 public enum Papel {
 
-	VIEWER("viewer", EnumSet.of(VER_SITE, VER_METRICAS, VER_INCIDENTES, RECEBER_AVISOS, COMENTAR_INCIDENTES,
+	VIEWER("viewer", List.of(VER_SITE, VER_METRICAS, VER_INCIDENTES, RECEBER_AVISOS, COMENTAR_INCIDENTES,
 			VER_ATIVIDADE)),
 	OPERATOR("operator", somar(VIEWER, GERENCIAR_INCIDENTES, PERGUNTAR_AO_CLAUDE, VER_QUADRO)),
 	/** Deploy e nomes de variáveis ficam de fora por serem sensíveis: só com concessão à parte. */
 	DEVELOPER("developer", somar(OPERATOR, EDITAR_CARTOES, MOVER_CARTOES, VER_CODIGO, VER_LOGS)),
-	OWNER("owner", EnumSet.allOf(Permissao.class));
+	OWNER("owner", List.of(Permissao.values()));
 
 	private final String codigo;
 
 	private final Set<Permissao> permissoes;
 
-	Papel(String codigo, EnumSet<Permissao> permissoes) {
+	/** A ordem das listas é a do Node e vai na resposta: por isso LinkedHashSet, e não EnumSet. */
+	Papel(String codigo, List<Permissao> permissoes) {
 		this.codigo = codigo;
-		this.permissoes = Collections.unmodifiableSet(permissoes);
+		this.permissoes = Collections.unmodifiableSet(new LinkedHashSet<>(permissoes));
 	}
 
 	/** É o código que vai no JSON e no banco, nunca o nome da constante. */
@@ -50,8 +53,8 @@ public enum Papel {
 		return permissoes;
 	}
 
-	private static EnumSet<Permissao> somar(Papel base, Permissao... extras) {
-		EnumSet<Permissao> soma = EnumSet.copyOf(base.permissoes);
+	private static List<Permissao> somar(Papel base, Permissao... extras) {
+		var soma = new ArrayList<>(base.permissoes);
 		Collections.addAll(soma, extras);
 		return soma;
 	}
