@@ -34,7 +34,7 @@ O Postgres do Docker usa a porta **5433** porque a 5432 costuma estar ocupada po
 cd backend && ./mvnw spring-boot:run    # Java 25, porta 4100; no PowerShell, .\mvnw.cmd
 ```
 
-Precisa do Postgres do Docker no ar e do `BETTER_AUTH_SECRET` no `.env` da raiz: **sem ele o backend não sobe**. Rode de dentro de `backend/` (numa IDE, use essa pasta como diretório de execução), senão o `.env` não é encontrado. Em contêiner, passe a variável (`docker run -e BETTER_AUTH_SECRET …`). Como ele reconhece o login: [autenticacao.md](autenticacao.md#backend-java-refactor).
+Precisa do Postgres do Docker no ar, do `BETTER_AUTH_SECRET` e da `MASTER_KEY` no `.env` da raiz, os mesmos do Node: **sem eles o backend não sobe**. Rode de dentro de `backend/` (numa IDE, use essa pasta como diretório de execução), senão o `.env` não é encontrado. Em contêiner, passe as variáveis (`docker run -e BETTER_AUTH_SECRET -e MASTER_KEY …`; sem `=valor`, o Docker copia a do terminal). Como ele reconhece o login: [autenticacao.md](autenticacao.md#backend-java-refactor).
 
 ## Abrir no celular (rede local)
 
