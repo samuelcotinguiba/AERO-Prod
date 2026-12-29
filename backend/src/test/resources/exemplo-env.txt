@@ -1,0 +1,17 @@
+# comentário
+SEM_ASPAS=abc+/def==
+  COM_ESPACOS  =   valor com espaços
+DUPLAS="um-segredo-longo"
+SIMPLES='um-segredo-longo'
+CRASES=`um-segredo-longo`
+export EXPORTADA=sim
+COMENTADA=valor # explicação
+ASPAS_COMENTADA="valor # fica" # sai
+BARRA=a\tb\c
+QUEBRA_DUPLAS="linha1\nlinha2"
+QUEBRA_SIMPLES='linha1\nlinha2'
+VAZIA=
+SEM_PAR="aberta
+VARIAS_LINHAS='primeira
+segunda'
+linha sem sinal de igual

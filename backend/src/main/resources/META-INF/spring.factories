@@ -1,0 +1,1 @@
+org.springframework.boot.env.PropertySourceLoader=app.aero.comum.env.ArquivoEnv

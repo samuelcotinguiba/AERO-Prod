@@ -2,8 +2,9 @@ spring:
   application:
     name: backend
   config:
-    # O .env da raiz, o mesmo do Node. Opcional: no contêiner e no CI ele não existe.
-    import: optional:file:../.env[.properties]
+    # O .env da raiz, o mesmo do Node, lido por comum/env/ArquivoEnv com as regras do Node.
+    # Opcional: no contêiner e no CI ele não existe.
+    import: optional:file:../.env
   datasource:
     url: jdbc:postgresql://localhost:5433/aero
     username: aero
