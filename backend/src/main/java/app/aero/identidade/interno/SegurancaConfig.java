@@ -3,6 +3,7 @@ package app.aero.identidade.interno;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
@@ -15,9 +16,12 @@ import org.springframework.security.web.authentication.AnonymousAuthenticationFi
 class SegurancaConfig {
 
 	@Bean
-	SecurityFilterChain seguranca(HttpSecurity http, Sessoes sessoes) throws Exception {
+	SecurityFilterChain seguranca(HttpSecurity http, Sessoes sessoes,
+			@Value("${aero.limite-de-leituras}") int leiturasPorMinuto) throws Exception {
 		return http
 				.addFilterBefore(new FiltroDeSessao(sessoes), AnonymousAuthenticationFilter.class)
+				// Antes da sessão: quem passou do limite não chega a consultar o banco.
+				.addFilterBefore(new FiltroDeLimite(leiturasPorMinuto), FiltroDeSessao.class)
 				.authorizeHttpRequests(rotas -> rotas
 						// O Spring encaminha os erros para /error: bloqueado, um 405 ou 500 viraria 401.
 						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
