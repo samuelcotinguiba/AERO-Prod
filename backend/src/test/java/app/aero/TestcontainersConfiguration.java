@@ -8,7 +8,7 @@ import org.testcontainers.utility.DockerImageName;
 
 /** Postgres descartável para os testes, com a mesma imagem do docker-compose.yml. */
 @TestConfiguration(proxyBeanMethods = false)
-class TestcontainersConfiguration {
+public class TestcontainersConfiguration {
 
 	@Bean
 	@ServiceConnection
