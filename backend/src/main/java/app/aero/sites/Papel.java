@@ -26,12 +26,12 @@ import com.fasterxml.jackson.annotation.JsonValue;
 /** Papel de uma pessoa num site. Cada um tem tudo do anterior e mais um pouco. */
 public enum Papel {
 
-	VIEWER("viewer", List.of(VER_SITE, VER_METRICAS, VER_INCIDENTES, RECEBER_AVISOS, COMENTAR_INCIDENTES,
+	OBSERVADOR("viewer", List.of(VER_SITE, VER_METRICAS, VER_INCIDENTES, RECEBER_AVISOS, COMENTAR_INCIDENTES,
 			VER_ATIVIDADE)),
-	OPERATOR("operator", somar(VIEWER, GERENCIAR_INCIDENTES, PERGUNTAR_AO_CLAUDE, VER_QUADRO)),
+	OPERADOR("operator", somar(OBSERVADOR, GERENCIAR_INCIDENTES, PERGUNTAR_AO_CLAUDE, VER_QUADRO)),
 	/** Deploy e nomes de variáveis ficam de fora por serem sensíveis: só com concessão à parte. */
-	DEVELOPER("developer", somar(OPERATOR, EDITAR_CARTOES, MOVER_CARTOES, VER_CODIGO, VER_LOGS)),
-	OWNER("owner", List.of(Permissao.values()));
+	DESENVOLVEDOR("developer", somar(OPERADOR, EDITAR_CARTOES, MOVER_CARTOES, VER_CODIGO, VER_LOGS)),
+	DONO("owner", List.of(Permissao.values()));
 
 	private final String codigo;
 

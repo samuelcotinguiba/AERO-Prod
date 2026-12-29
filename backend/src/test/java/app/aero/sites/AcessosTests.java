@@ -51,9 +51,9 @@ class AcessosTests {
 
 		assertThat(lista).containsExactly(
 				new Acesso(blog, "Blog", "blog", "https://blog.exemplo.test", "org-maria", true,
-						Papel.OWNER.obterPermissoes()),
+						Papel.DONO.obterPermissoes()),
 				new Acesso(loja, "Loja", "loja", "https://loja.exemplo.test", "org-maria", true,
-						Papel.OWNER.obterPermissoes()));
+						Papel.DONO.obterPermissoes()));
 		assertThat(lista).allSatisfy(acesso -> assertThat(acesso.permissoes()).hasSize(21));
 	}
 
@@ -64,7 +64,7 @@ class AcessosTests {
 		criarAcesso(blog, "maria", "operator", "[]", "[]");
 
 		assertThat(acessos.listarPorPessoa("maria")).containsExactly(new Acesso(blog, "Blog", "blog",
-				"https://blog.exemplo.test", "org-joao", false, Papel.OPERATOR.obterPermissoes()));
+				"https://blog.exemplo.test", "org-joao", false, Papel.OPERADOR.obterPermissoes()));
 	}
 
 	@Test

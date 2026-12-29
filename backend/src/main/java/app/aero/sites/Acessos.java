@@ -52,7 +52,7 @@ public class Acessos {
 	private static Acesso lerAcesso(ResultSet linha) throws SQLException {
 		var dono = linha.getBoolean("dono");
 		// Quem é dono da organização pode tudo, mesmo com revogação no site.
-		var permissoes = dono ? Papel.OWNER.obterPermissoes()
+		var permissoes = dono ? Papel.DONO.obterPermissoes()
 				: PermissoesEfetivas.calcular(Papel.buscarPorCodigo(linha.getString("role")),
 						lerPermissoes(linha.getArray("concessoes")), lerPermissoes(linha.getArray("revogacoes")));
 		return new Acesso(linha.getObject("id", UUID.class), linha.getString("name"), linha.getString("slug"),

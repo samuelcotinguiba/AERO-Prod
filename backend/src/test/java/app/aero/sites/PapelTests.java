@@ -13,20 +13,20 @@ class PapelTests {
 
 	@Test
 	void deveDarAoObservadorSoOAcompanhamento() {
-		assertThat(listarCodigos(Papel.VIEWER)).containsExactlyInAnyOrder("site.view", "metrics.view",
+		assertThat(listarCodigos(Papel.OBSERVADOR)).containsExactlyInAnyOrder("site.view", "metrics.view",
 				"incidents.view", "notifications.receive", "incidents.comment", "activity.view");
 	}
 
 	@Test
 	void deveSomarAsPermissoesDoOperador() {
-		assertThat(Papel.OPERATOR.obterPermissoes()).containsAll(Papel.VIEWER.obterPermissoes())
+		assertThat(Papel.OPERADOR.obterPermissoes()).containsAll(Papel.OBSERVADOR.obterPermissoes())
 			.hasSize(9)
 			.contains(Permissao.GERENCIAR_INCIDENTES, Permissao.PERGUNTAR_AO_CLAUDE, Permissao.VER_QUADRO);
 	}
 
 	@Test
 	void deveSomarAsPermissoesDoDesenvolvedor() {
-		assertThat(Papel.DEVELOPER.obterPermissoes()).containsAll(Papel.OPERATOR.obterPermissoes())
+		assertThat(Papel.DESENVOLVEDOR.obterPermissoes()).containsAll(Papel.OPERADOR.obterPermissoes())
 			.hasSize(13)
 			.contains(Permissao.EDITAR_CARTOES, Permissao.MOVER_CARTOES, Permissao.VER_CODIGO, Permissao.VER_LOGS)
 			.doesNotContain(Permissao.DISPARAR_DEPLOY, Permissao.VER_VARIAVEIS, Permissao.VER_CUSTOS);
@@ -34,12 +34,12 @@ class PapelTests {
 
 	@Test
 	void deveDarTudoAoDono() {
-		assertThat(Papel.OWNER.obterPermissoes()).containsExactly(Permissao.values());
+		assertThat(Papel.DONO.obterPermissoes()).containsExactly(Permissao.values());
 	}
 
 	@Test
 	void deveRecusarAlteracaoDasPermissoes() {
-		assertThatThrownBy(() -> Papel.VIEWER.obterPermissoes().add(Permissao.GERENCIAR_SITE))
+		assertThatThrownBy(() -> Papel.OBSERVADOR.obterPermissoes().add(Permissao.GERENCIAR_SITE))
 			.isInstanceOf(UnsupportedOperationException.class);
 	}
 

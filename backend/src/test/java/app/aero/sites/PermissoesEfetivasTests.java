@@ -29,84 +29,84 @@ class PermissoesEfetivasTests {
 
 	@Test
 	void deveIncluirObservadorNoOperador() {
-		assertThat(calcularSemAjustes(Papel.OPERATOR)).contains(VER_INCIDENTES, GERENCIAR_INCIDENTES)
+		assertThat(calcularSemAjustes(Papel.OPERADOR)).contains(VER_INCIDENTES, GERENCIAR_INCIDENTES)
 			.doesNotContain(APROVAR_ACOES);
 	}
 
 	@Test
 	void deveSomarConcessoesERetirarRevogacoes() {
-		assertThat(PermissoesEfetivas.calcular(Papel.VIEWER, List.of(VER_CUSTOS), List.of(COMENTAR_INCIDENTES)))
+		assertThat(PermissoesEfetivas.calcular(Papel.OBSERVADOR, List.of(VER_CUSTOS), List.of(COMENTAR_INCIDENTES)))
 			.contains(VER_CUSTOS)
 			.doesNotContain(COMENTAR_INCIDENTES);
 	}
 
 	@Test
 	void deveRecusarConcessaoDeGerenciarSite() {
-		assertThat(PermissoesEfetivas.calcular(Papel.VIEWER, List.of(GERENCIAR_SITE), List.of()))
+		assertThat(PermissoesEfetivas.calcular(Papel.OBSERVADOR, List.of(GERENCIAR_SITE), List.of()))
 			.doesNotContain(GERENCIAR_SITE);
 	}
 
 	@Test
 	void deveFicarVazioSemVerOSite() {
-		assertThat(PermissoesEfetivas.calcular(Papel.OWNER, List.of(), List.of(VER_SITE))).isEmpty();
-		assertThat(PermissoesEfetivas.calcular(Papel.VIEWER, List.of(VER_CUSTOS), List.of(VER_SITE))).isEmpty();
+		assertThat(PermissoesEfetivas.calcular(Papel.DONO, List.of(), List.of(VER_SITE))).isEmpty();
+		assertThat(PermissoesEfetivas.calcular(Papel.OBSERVADOR, List.of(VER_CUSTOS), List.of(VER_SITE))).isEmpty();
 	}
 
 	@Test
 	void deveSomarQuadroCodigoELogsNoDesenvolvedor() {
-		assertThat(calcularSemAjustes(Papel.DEVELOPER)).contains(GERENCIAR_INCIDENTES, EDITAR_CARTOES, MOVER_CARTOES,
+		assertThat(calcularSemAjustes(Papel.DESENVOLVEDOR)).contains(GERENCIAR_INCIDENTES, EDITAR_CARTOES, MOVER_CARTOES,
 				VER_CODIGO, VER_LOGS);
 	}
 
 	@Test
 	void deveExigirConcessaoParaPermissoesSensiveis() {
-		assertThat(calcularSemAjustes(Papel.DEVELOPER)).doesNotContain(DISPARAR_DEPLOY, VER_VARIAVEIS,
+		assertThat(calcularSemAjustes(Papel.DESENVOLVEDOR)).doesNotContain(DISPARAR_DEPLOY, VER_VARIAVEIS,
 				GERENCIAR_QUADRO, VER_CUSTOS, APROVAR_ACOES);
-		assertThat(PermissoesEfetivas.calcular(Papel.DEVELOPER, List.of(DISPARAR_DEPLOY), List.of()))
+		assertThat(PermissoesEfetivas.calcular(Papel.DESENVOLVEDOR, List.of(DISPARAR_DEPLOY), List.of()))
 			.contains(DISPARAR_DEPLOY);
 	}
 
 	@Test
 	void deveMostrarQuadroAoOperadorSemEdicao() {
-		assertThat(calcularSemAjustes(Papel.OPERATOR)).contains(VER_QUADRO).doesNotContain(EDITAR_CARTOES);
+		assertThat(calcularSemAjustes(Papel.OPERADOR)).contains(VER_QUADRO).doesNotContain(EDITAR_CARTOES);
 	}
 
 	/** A ordem esperada é a saída do effectivePermissions do Node para os mesmos casos. */
 	@Test
 	void deveManterAOrdemDoNodeEmCadaPapel() {
-		assertThat(listarCodigos(Papel.VIEWER, List.of(), List.of())).containsExactly("site.view", "metrics.view",
+		assertThat(listarCodigos(Papel.OBSERVADOR, List.of(), List.of())).containsExactly("site.view", "metrics.view",
 				"incidents.view", "notifications.receive", "incidents.comment", "activity.view");
-		assertThat(listarCodigos(Papel.OPERATOR, List.of(), List.of())).containsExactly("site.view", "metrics.view",
+		assertThat(listarCodigos(Papel.OPERADOR, List.of(), List.of())).containsExactly("site.view", "metrics.view",
 				"incidents.view", "notifications.receive", "incidents.comment", "activity.view", "incidents.manage",
 				"claude.ask", "board.view");
-		assertThat(listarCodigos(Papel.DEVELOPER, List.of(), List.of())).containsExactly("site.view", "metrics.view",
+		assertThat(listarCodigos(Papel.DESENVOLVEDOR, List.of(), List.of())).containsExactly("site.view", "metrics.view",
 				"incidents.view", "notifications.receive", "incidents.comment", "activity.view", "incidents.manage",
 				"claude.ask", "board.view", "board.edit", "board.move", "code.view", "logs.view");
-		assertThat(calcularSemAjustes(Papel.OWNER)).containsExactly(Permissao.values());
+		assertThat(calcularSemAjustes(Papel.DONO)).containsExactly(Permissao.values());
 	}
 
 	@Test
 	void deveManterAOrdemAoAjustarPermissoes() {
 		var concessoes = List.of(DISPARAR_DEPLOY, VER_CUSTOS, VER_SITE, GERENCIAR_SITE);
 
-		assertThat(listarCodigos(Papel.VIEWER, concessoes, List.of(VER_METRICAS))).containsExactly("site.view",
+		assertThat(listarCodigos(Papel.OBSERVADOR, concessoes, List.of(VER_METRICAS))).containsExactly("site.view",
 				"incidents.view", "notifications.receive", "incidents.comment", "activity.view", "deploy.trigger",
 				"costs.view");
 	}
 
 	@Test
 	void deveRevogarMesmoOQueFoiConcedido() {
-		assertThat(PermissoesEfetivas.calcular(Papel.OPERATOR, List.of(VER_CUSTOS), List.of(VER_CUSTOS)))
+		assertThat(PermissoesEfetivas.calcular(Papel.OPERADOR, List.of(VER_CUSTOS), List.of(VER_CUSTOS)))
 			.doesNotContain(VER_CUSTOS)
 			.contains(COMENTAR_INCIDENTES);
 	}
 
 	@Test
 	void deveDevolverListaSomenteLeituraSemAlterarOPapel() {
-		Set<Permissao> efetivas = PermissoesEfetivas.calcular(Papel.VIEWER, List.of(VER_CUSTOS), List.of());
+		Set<Permissao> efetivas = PermissoesEfetivas.calcular(Papel.OBSERVADOR, List.of(VER_CUSTOS), List.of());
 
 		assertThatThrownBy(() -> efetivas.add(GERENCIAR_SITE)).isInstanceOf(UnsupportedOperationException.class);
-		assertThat(Papel.VIEWER.obterPermissoes()).doesNotContain(VER_CUSTOS);
+		assertThat(Papel.OBSERVADOR.obterPermissoes()).doesNotContain(VER_CUSTOS);
 	}
 
 	private static Set<Permissao> calcularSemAjustes(Papel papel) {
