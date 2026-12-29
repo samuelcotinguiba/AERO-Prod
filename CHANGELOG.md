@@ -2,6 +2,13 @@
 
 Organizado por etapa. Datas em 2026.
 
+## O backend Java reconhece quem está logado · 29/12
+
+- **Quem entrou pelo Aero também é reconhecido pelo backend Java:** ele confere o cookie de sessão que o Better Auth grava e procura a sessão no mesmo banco. Sem sessão válida, responde 401. Ainda não há telas nem rotas de dados no Java.
+- **Passa a exigir o `BETTER_AUTH_SECRET`,** o mesmo do Node. Sem ele, ou vazio, **o backend não sobe**. No computador vem do `.env` da raiz; em contêiner, precisa ser passado como variável.
+- **O `.env` é lido com as regras do Node** (aspas, `export`, comentários), para os dois verem o mesmo valor.
+- **Entrar, renovar a sessão e sair continuam só no Node.** O Java apenas lê.
+
 ## Imagem do backend Java e trava do Supabase · 29/12
 
 - **Imagem Docker do backend** (`deploy/Dockerfile.backend`): monta o `.jar` com o Java 25 e roda sem usuário root, com o Java limitado a 75% da memória do contêiner. O endereço e a senha do banco de produção vêm de fora, pelas variáveis `SPRING_DATASOURCE_*`. **Ainda não entra no deploy:** o `deploy/app/compose.yml` não tem o serviço.

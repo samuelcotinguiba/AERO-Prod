@@ -23,7 +23,7 @@ class BancoExistenteTests {
 	JdbcClient jdbc;
 
 	@Test
-	void assumeOBancoSemRefazerAsMigracoesNemMexerNosDados() {
+	void deveAssumirBancoExistente() {
 		var historico = jdbc.sql("select type || ' ' || version from flyway_schema_history order by installed_rank")
 				.query(String.class)
 				.list();

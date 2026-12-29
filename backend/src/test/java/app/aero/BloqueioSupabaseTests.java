@@ -36,18 +36,18 @@ class BloqueioSupabaseTests {
 	Flyway flyway;
 
 	@Test
-	void trancaTudoInclusiveQuandoNaoHaMigracaoNova() {
-		assertThat(abertas()).isEmpty();
+	void deveTrancarTabelasSemMigracaoNova() {
+		assertThat(listarTabelasAbertas()).isEmpty();
 
 		jdbc.sql("create table criada_depois (id int)").update();
 		jdbc.sql("grant all on criada_depois to anon, authenticated").update();
-		assertThat(abertas()).containsExactly("criada_depois");
+		assertThat(listarTabelasAbertas()).containsExactly("criada_depois");
 
 		assertThat(flyway.migrate().migrationsExecuted).isZero();
-		assertThat(abertas()).isEmpty();
+		assertThat(listarTabelasAbertas()).isEmpty();
 	}
 
-	private Iterable<String> abertas() {
+	private Iterable<String> listarTabelasAbertas() {
 		return jdbc.sql(ABERTAS).query(String.class).list();
 	}
 

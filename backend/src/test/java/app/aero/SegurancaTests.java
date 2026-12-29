@@ -21,7 +21,7 @@ class SegurancaTests {
 	int porta;
 
 	@Test
-	void healthELiberado() throws Exception {
+	void deveLiberarHealth() throws Exception {
 		var resposta = chamar("GET", "/health");
 
 		assertThat(resposta.statusCode()).isEqualTo(200);
@@ -30,12 +30,12 @@ class SegurancaTests {
 	}
 
 	@Test
-	void erroEmRotaLiberadaNaoViraFaltaDeLogin() throws Exception {
+	void deveManterStatusDeErroEmRotaLiberada() throws Exception {
 		assertThat(chamar("POST", "/health").statusCode()).isEqualTo(405);
 	}
 
 	@Test
-	void oRestoResponde401SemCriarSessao() throws Exception {
+	void deveResponder401NasDemaisRotas() throws Exception {
 		for (String metodo : new String[] { "GET", "POST" }) {
 			for (String rota : new String[] { "/api/me", "/logout", "/qualquer", "/error" }) {
 				var resposta = chamar(metodo, rota);

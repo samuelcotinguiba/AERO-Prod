@@ -197,3 +197,6 @@ Formato: decisão · por quê · alternativa descartada. Datas em 2026.
 | 29/12 | Actions fixadas pelo SHA completo do commit | uma tag pode ser movida e passar a rodar outro código no CI | usar a tag (`@v7`) |
 | 29/12 | Bloqueio da API do Supabase no `afterMigrate.sql` do Flyway, mantido também no `migrate.ts` | tabela nova precisa nascer trancada, e o Node ainda está em uso | só no `migrate.ts`; repetir em cada migração |
 | 29/12 | Imagem do backend em duas etapas, sem usuário root, heap em 75% do contêiner e sem rodar os testes na montagem | a imagem final leva só o `.jar` e o Java; os testes precisam de Docker e já rodam no CI | uma etapa só, com o JDK na imagem final |
+| 29/12 | O Java reconhece a sessão do Better Auth (mesmo segredo, mesma tabela `session`) e só lê; login, renovação e saída seguem no Node | os dois backends convivem sem ninguém precisar entrar de novo | migrar o login antes das rotas |
+| 29/12 | Sem `BETTER_AUTH_SECRET`, o backend não sobe; não há valor padrão | um segredo errado ou previsível passaria despercebido | valor padrão para desenvolvimento |
+| 29/12 | `.env` lido por um leitor próprio, com as regras do Node | como `.properties`, as aspas entravam no segredo e todo cookie era recusado | importar como `.properties`; exigir a variável no ambiente |
