@@ -89,6 +89,8 @@ Depois de trocar: `npm run env:check` (confere o destino), `npm run db:migrate` 
 
 O Redis continua no Docker local enquanto o worker roda no seu Mac.
 
+Esses passos levam o banco até a migração 0024. As seguintes são do backend Java, que usa outras variáveis: ver [Migrar o Supabase](#migrar-o-supabase).
+
 - **TLS é obrigatório** para qualquer banco fora do computador (`sslOptions` em `packages/db/src/index.ts`), mesmo sem `?sslmode` no endereço.
 - **A API REST do Supabase é trancada pela migração:** RLS em todas as tabelas de `public` e nenhum acesso para `anon`/`authenticated`. O Aero conecta como dono das tabelas e não usa essa API.
 - `npm run env:check` confere a forma do endereço (✓/✗, sem mostrar nada); `npm run db:status` mostra o estado do banco.
@@ -183,7 +185,7 @@ As novas são do **Flyway**, em `backend/src/main/resources/db/migration`, a par
 - **Não edite um arquivo que o Flyway já aplicou:** ele confere o conteúdo e o backend não sobe. Para corrigir, crie a próxima.
 - **Quem aplica é o backend Java**, ao subir (`./mvnw spring-boot:run` em `backend/`, com Java 25). O `npm run db:migrate` só aplica as antigas, de `packages/db/migrations`.
 - **Em banco novo, a ordem importa:** primeiro `npm run db:migrate`, depois o backend. Ao contrário, o `db:migrate` falha porque as tabelas já existem.
-- **No Supabase:** depois de o backend aplicar uma migração que cria tabela, rode `npm run db:migrate` de novo para trancá-la na API REST.
+- **Banco fora do computador (Supabase):** o backend não vai para lá sozinho. Ver abaixo.
 
 As antigas (0000 a 0024) foram copiadas para o Flyway. As primeiras:
 
@@ -202,6 +204,37 @@ As antigas (0000 a 0024) foram copiadas para o Flyway. As primeiras:
 | 0010 | alertas: regras por site (`site_id`, `key`), incidentes com `site_id` e `detail`, um incidente vivo por fingerprint, `alert_state` |
 
 A 0001 é condicional: só usa TimescaleDB se o servidor tiver a extensão.
+
+### Migrar o Supabase
+
+O backend **não lê o `DATABASE_URL` nem o `.env`**. Sem as três variáveis abaixo, ele migra o banco local (`localhost:5433/aero`) e o Supabase fica como estava.
+
+1. Rode `npm run db:migrate` com o `DATABASE_URL` do Supabase. O banco precisa estar na 0024, porque o Flyway assume isso sem conferir.
+2. No mesmo terminal, defina as variáveis com os dados de **Connect → Session pooler** e suba o backend:
+
+   ```bash
+   export SPRING_DATASOURCE_URL='jdbc:postgresql://aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=require'
+   export SPRING_DATASOURCE_USERNAME='postgres.<código>'
+   read -rs SPRING_DATASOURCE_PASSWORD && export SPRING_DATASOURCE_PASSWORD   # digite a senha; ela não aparece
+   cd backend && ./mvnw spring-boot:run
+   ```
+
+   No PowerShell:
+
+   ```powershell
+   $env:SPRING_DATASOURCE_URL = 'jdbc:postgresql://aws-0-us-east-1.pooler.supabase.com:5432/postgres?sslmode=require'
+   $env:SPRING_DATASOURCE_USERNAME = 'postgres.<código>'
+   $env:SPRING_DATASOURCE_PASSWORD = Read-Host   # digite a senha
+   cd backend; .\mvnw.cmd spring-boot:run
+   ```
+
+   - A URL começa com `jdbc:postgresql://`, e usuário e senha ficam fora dela.
+   - **Mantenha o `?sslmode=require`:** o Node exige TLS sozinho, o Java não.
+   - Se o Node usa `DATABASE_CA_PATH` para conferir o certificado, troque por `?sslmode=verify-full&sslrootcert=<caminho completo do certificado>`.
+   - No log, confira o endereço na linha `Database:`. Depois de `Started BackendApplication`, pare com Ctrl+C.
+
+3. Se a migração nova criou tabela, rode `npm run db:migrate` de novo para trancá-la na API REST.
+4. Feche o terminal (ou apague as variáveis), para o próximo `spring-boot:run` voltar ao banco local.
 
 ## Convenções
 
