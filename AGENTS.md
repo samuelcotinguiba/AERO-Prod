@@ -18,7 +18,7 @@ Leia antes de mexer: `README.md`, `docs/README.md`, `docs/arquitetura.md`, `docs
 - Monorepo npm workspaces + Turborepo, TypeScript ponta a ponta, Node 22+ (roda em Node 26).
 - `apps/web` Next.js 16 (PWA). **Atenção:** é uma versão nova com mudanças. Leia `apps/web/AGENTS.md` e a doc em `node_modules/next/dist/docs/` antes de usar APIs do Next.
 - `apps/api` Fastify + Better Auth · `apps/worker` BullMQ (cliente `ioredis` pronto, ESM) · `packages/db` Drizzle + PostgreSQL/TimescaleDB · `packages/permissions`, `packages/board`, `packages/notify`, `packages/connectors`, `packages/crypto`, `packages/ai` (Claude), `packages/mcp` (aero-mcp).
-- `backend/` Java 25 + Spring Boot (Maven, Spring Modulith): começo do refactor, por enquanto só o esqueleto. Testes: `./mvnw test` dentro de `backend/`, com o Docker ligado.
+- `backend/` Java 25 + Spring Boot (Maven, Spring Modulith): começo do refactor. Por enquanto reconhece a sessão do Node e não tem rotas de negócio. Exige `BETTER_AUTH_SECRET`. Testes: `./mvnw test` dentro de `backend/`, com o Docker ligado.
 
 ```bash
 npm run db:up        # Docker: Postgres/Timescale na porta 5433 (a 5432 é de um Postgres local), Redis 6379
@@ -42,6 +42,10 @@ Conta de teste: `teste@aero.local` / `Teste-Aero-123!` (João, Ana e Bruno do se
 - **Consultas ao banco:** as independentes vão juntas em `Promise.all`, nunca uma atrás da outra. Com o banco na internet cada rodada custa ~200 ms. `accessFor` já traz `organizationId`; não busque o site de novo.
 - **Migrações** novas só no Flyway: `backend/src/main/resources/db/migration/V0025__nome.sql` em diante. Nada novo pelo Drizzle (não rode `drizzle-kit generate`); se o Node precisar da mudança, ajuste à mão o schema em `packages/db/src/schema/`. Não edite um arquivo que o Flyway já aplicou. Como rodar: `docs/desenvolvimento.md#migrações`.
 - **Testes** com Vitest ao lado do código (`*.test.ts`). Toda regra de negócio nova ganha teste.
+- **Nomes de métodos em Java** (`backend/`) seguem a [convenção da Oracle](https://www.oracle.com/java/technologies/javase/codeconventions-namingconventions.html): **verbo** em lowerCamelCase (a 1ª letra minúscula e a 1ª de cada palavra seguinte maiúscula), sem `_`.
+  - Nome curto, que diz o que o método faz, e não uma frase inteira: `buscarPessoa`, `extrairToken`, `criarSessao`. Sem artigo no começo (`oSpring…`, `aceita` em vez de `oValor…`).
+  - Em teste, começa com `deve`: `deveRecusarCookieVencido`, `deveLerArquivoEnv`.
+  - Exceções, porque o nome não é livre ou é um substantivo por costume: acesso de `record`, método `@Bean` (o nome é o do bean) e método sobrescrito de uma interface ou do framework.
 - **Design system "Arctic Terminal"** (`docs/design-system.md`): Mint = sistema vivo, **Ember `#FF784F` = precisa de você** (incidentes, Aprovar, foco), âmbar = atenção. Superfícies de vidro, bolhas, transição "pilha de vidro". Sem cores fora da paleta. Funciona no celular (390 px) e no desktop.
 - Dados de exemplo da Visão geral ficam em `apps/web/lib/mock.ts`, ligados aos sites pelo slug (`loja`, `blog`, `saas`) até cada conector virar real.
 

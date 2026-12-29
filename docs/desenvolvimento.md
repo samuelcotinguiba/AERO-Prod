@@ -28,6 +28,14 @@ Os dois contêineres têm `restart: unless-stopped`: voltam sozinhos quando o Do
 
 O Postgres do Docker usa a porta **5433** porque a 5432 costuma estar ocupada por um Postgres instalado no Mac; nessa porta as conexões iam para o banco errado ("role aero does not exist").
 
+### Backend Java
+
+```bash
+cd backend && ./mvnw spring-boot:run    # Java 25, porta 4100; no PowerShell, .\mvnw.cmd
+```
+
+Precisa do Postgres do Docker no ar e do `BETTER_AUTH_SECRET` no `.env` da raiz: **sem ele o backend não sobe**. Rode de dentro de `backend/` (numa IDE, use essa pasta como diretório de execução), senão o `.env` não é encontrado. Em contêiner, passe a variável (`docker run -e BETTER_AUTH_SECRET …`). Como ele reconhece o login: [autenticacao.md](autenticacao.md#backend-java-refactor).
+
 ## Abrir no celular (rede local)
 
 ```bash
@@ -207,7 +215,7 @@ A 0001 é condicional: só usa TimescaleDB se o servidor tiver a extensão.
 
 ### Migrar o Supabase
 
-O backend **não lê o `DATABASE_URL` nem o `.env`**. Sem as três variáveis abaixo, ele migra o banco local (`localhost:5433/aero`) e o Supabase fica como estava.
+O backend **não usa o `DATABASE_URL`**, e as variáveis abaixo só valem no terminal, não no `.env`. Sem elas, ele migra o banco local (`localhost:5433/aero`) e o Supabase fica como estava.
 
 1. Rode `npm run db:migrate` com o `DATABASE_URL` do Supabase. O banco precisa estar na 0024, porque o Flyway assume isso sem conferir.
 2. No mesmo terminal, defina as variáveis com os dados de **Connect → Session pooler** e suba o backend:
