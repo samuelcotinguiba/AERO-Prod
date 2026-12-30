@@ -29,7 +29,8 @@ class TextoDeBusca {
 		return "%" + aparar(busca).replaceAll("[\\\\%_]", "\\\\$0") + "%";
 	}
 
-	private static String aparar(String texto) {
+	/** Como o {@code trim()} do JavaScript. */
+	static String aparar(String texto) {
 		return PONTAS.matcher(texto).replaceAll("");
 	}
 

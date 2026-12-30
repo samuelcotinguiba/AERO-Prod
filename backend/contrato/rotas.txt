@@ -1,2 +1,7 @@
 /api/me/access
 /api/me/summary
+/api/me/search?q=a
+/api/me/search?q=loja
+/api/me/search?q=loja3
+/api/me/search?q=ca
+/api/me/search?q=api
