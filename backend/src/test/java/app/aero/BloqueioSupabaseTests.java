@@ -58,7 +58,7 @@ class BloqueioSupabaseTests {
 		@ServiceConnection
 		PostgreSQLContainer postgres() {
 			// Postgres puro, como o Supabase: sem TimescaleDB, `metrics` é uma tabela comum.
-			var postgres = new PostgreSQLContainer("postgres:17");
+			var postgres = new PostgreSQLContainer("postgres:17").withTmpFs(TestcontainersConfiguration.DADOS_NA_MEMORIA);
 			postgres.start();
 
 			var sql = JdbcClient.create(
