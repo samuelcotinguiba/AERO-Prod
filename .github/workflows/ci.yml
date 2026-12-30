@@ -24,6 +24,11 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: maven
+      # O CofreTests abre com o packages/crypto os envelopes do Java. Não precisa de npm ci.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
       # O Testcontainers sobe o Postgres sozinho, no Docker do runner.
       - run: ./mvnw -B verify
         working-directory: backend

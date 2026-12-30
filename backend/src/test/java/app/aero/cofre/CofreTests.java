@@ -4,6 +4,8 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +34,15 @@ class CofreTests {
 	private static final Envelope ANTIGO_DO_NODE = new Envelope(1,
 			"HDkoSp+Y6gbBs4/g.8S4P9B7NhDx51VzZzFsxDg==.TeHOuggLeLvEyFODa/keKeI8tQ/M2BbYj2kR65Hs9c4=",
 			"mPX5SW2Oiz/UsLME.bHIT4YXCOxTeno5VSqlr8g==.QKqqG1jpSV53aQg0PiRY2gvF8rzlCZ1i");
+
+	/** Abre com o {@code decryptSecret} de verdade os envelopes que chegam pela entrada padrão. */
+	private static final String ABRIR_NO_NODE = """
+			import { readFileSync } from "node:fs";
+			const { decryptSecret } = await import(process.argv[1]);
+			const { chave, itens } = JSON.parse(readFileSync(0, "utf8"));
+			const abertos = itens.map((i) => decryptSecret(Buffer.from(chave, "base64"), i.envelope, i.contexto));
+			process.stdout.write(JSON.stringify(abertos));
+			""";
 
 	private final Cofre cofre = new Cofre(List.of(CHAVE));
 
@@ -77,6 +88,19 @@ class CofreTests {
 			.contains("\"v\":2", "\"wrappedKey\":", "\"data\":")
 			.doesNotContain("segredo-muito-reservado",
 					Base64.getEncoder().encodeToString("segredo-muito-reservado".getBytes(UTF_8)));
+	}
+
+	/** Lacra na hora: um envelope fixo continuaria abrindo mesmo que o {@code lacrar} mudasse de formato. */
+	@Test
+	void deveLacrarParaONodeAbrir() throws Exception {
+		var texto = "sk-fictícia-ção ☕";
+		var objeto = Map.of("token", "token-fictício", "nome", "João ☕", "regioes", List.of("sa-east-1", "us-east-1"));
+		var contextoDoTexto = ContextoDoSegredo.gerarDeChaveDeIa("pessoa-1");
+
+		var abertos = abrirNoNode(List.of(new Item(cofre.lacrar(texto, contextoDoTexto), contextoDoTexto),
+				new Item(cofre.lacrar(objeto, CONTEXTO), CONTEXTO)));
+
+		assertThat(abertos).isEqualTo(List.of(texto, objeto));
 	}
 
 	/** A ordem é iv.tag.texto, como no Node; o Java devolveria a tag no fim. */
@@ -244,6 +268,27 @@ class CofreTests {
 			throw new IllegalStateException("falhou com " + token);
 		}
 
+	}
+
+	record Item(Envelope envelope, String contexto) {
+	}
+
+	/** Exige o {@code node} no PATH. Os testes rodam em {@code backend/}, daí o caminho relativo. */
+	private static List<?> abrirNoNode(List<Item> itens) throws IOException, InterruptedException {
+		var json = JsonMapper.builder().build();
+		var modulo = Path.of("../packages/crypto/src/index.ts").toRealPath().toUri().toString();
+		var processo = new ProcessBuilder("node", "--input-type=module", "--eval", ABRIR_NO_NODE, modulo)
+			// O erro do Node vai para o console do teste, fora do JSON lido abaixo.
+			.redirectError(ProcessBuilder.Redirect.INHERIT)
+			.start();
+		try (var entrada = processo.getOutputStream()) {
+			entrada.write(json.writeValueAsBytes(
+					Map.of("chave", Base64.getEncoder().encodeToString(CHAVE), "itens", itens)));
+		}
+		var saida = processo.getInputStream().readAllBytes();
+
+		assertThat(processo.waitFor()).as("saída do Node").isZero();
+		return json.readValue(saida, List.class);
 	}
 
 	private static void recusarSemVazar(Cofre quem, Envelope envelope, String contexto) {
