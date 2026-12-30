@@ -89,6 +89,18 @@ class FiltroDeLimiteTests {
 	}
 
 	@Test
+	void deveContarOMcpComoLeitura() throws Exception {
+		for (int i = 0; i < 3; i++) {
+			assertThat(chamar("POST", "/api/mcp", "203.0.113.4", null).statusCode()).isEqualTo(401);
+		}
+
+		// Divide a contagem com as leituras e não gasta a das escritas.
+		assertThat(chamar("POST", "/api/mcp", "203.0.113.4", null).statusCode()).isEqualTo(429);
+		assertThat(chamar("GET", "203.0.113.4", null).statusCode()).isEqualTo(429);
+		assertThat(chamar("POST", "203.0.113.4", null).statusCode()).isEqualTo(401);
+	}
+
+	@Test
 	void deveUsarOEnderecoEncaminhadoPelaRedeLocal() {
 		for (var proxy : new String[] { "127.0.0.1", "0:0:0:0:0:0:0:1", "172.18.0.5", "::ffff:10.0.0.7" }) {
 			var pedido = montarPedido(proxy);
@@ -136,7 +148,12 @@ class FiltroDeLimiteTests {
 
 	private HttpResponse<String> chamar(String metodo, String cliente, String cookie)
 			throws IOException, InterruptedException {
-		var pedido = HttpRequest.newBuilder(URI.create("http://localhost:" + porta + "/api/me/access"))
+		return chamar(metodo, "/api/me/access", cliente, cookie);
+	}
+
+	private HttpResponse<String> chamar(String metodo, String caminho, String cliente, String cookie)
+			throws IOException, InterruptedException {
+		var pedido = HttpRequest.newBuilder(URI.create("http://localhost:" + porta + caminho))
 				.method(metodo, HttpRequest.BodyPublishers.noBody())
 				.header("X-Forwarded-For", cliente);
 		if (cookie != null) {
