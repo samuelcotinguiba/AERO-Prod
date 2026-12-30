@@ -17,7 +17,7 @@ Leia antes de mexer: `README.md`, `docs/README.md`, `docs/arquitetura.md`, `docs
 - Monorepo npm workspaces + Turborepo, TypeScript ponta a ponta, Node 22+ (roda em Node 26).
 - `apps/web` Next.js 16 (PWA). **Atenção:** é uma versão nova com mudanças. Leia `apps/web/AGENTS.md` e a doc em `node_modules/next/dist/docs/` antes de usar APIs do Next.
 - `apps/api` Fastify + Better Auth · `apps/worker` BullMQ (cliente `ioredis` pronto, ESM) · `packages/db` Drizzle + PostgreSQL/TimescaleDB · `packages/permissions`, `packages/board`, `packages/notify`, `packages/connectors`, `packages/crypto`, `packages/ai` (Claude), `packages/mcp` (aero-mcp).
-- `backend/` Java 25 + Spring Boot (Maven, Spring Modulith): começo do refactor. Por enquanto reconhece a sessão do Node e não tem rotas de negócio. Exige `BETTER_AUTH_SECRET`. Testes: `./mvnw verify` dentro de `backend/`, com o Docker ligado.
+- `backend/` Java 25 + Spring Boot (Maven, Spring Modulith): começo do refactor. Por enquanto reconhece a sessão do Node e não tem rotas de negócio. Exige `BETTER_AUTH_SECRET` e `MASTER_KEY`. Testes: `./mvnw verify` dentro de `backend/`, com o Docker ligado e o `node` no PATH.
 
 ```bash
 npm run db:up        # Docker: Postgres/Timescale na porta 5433 (a 5432 é de um Postgres local), Redis 6379
@@ -78,7 +78,7 @@ Rode **todas**, mesmo que a mudança tenha sido só em um dos lados. É o mesmo 
 
 1. `npm run typecheck`
 2. `npx vitest run`
-3. `./mvnw verify` dentro de `backend/`, com o Docker ligado (no PowerShell, `.\mvnw.cmd verify`).
+3. `./mvnw verify` dentro de `backend/`, com o Docker ligado e o `node` no PATH (no PowerShell, `.\mvnw.cmd verify`).
 4. Se mexeu em tela: conferir em 390 px e 1280 px.
 
 Se alguma falhar ou não puder rodar, diga qual e mostre o erro. No fim, um resumo curto: o que mudou, o que foi testado, o que ficou pendente e o que precisa do usuário (ex.: uma credencial em `secrets/`).
