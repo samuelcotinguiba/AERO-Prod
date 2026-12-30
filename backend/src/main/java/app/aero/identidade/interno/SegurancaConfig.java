@@ -1,5 +1,7 @@
 package app.aero.identidade.interno;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -11,6 +13,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 
 @Configuration(proxyBeanMethods = false)
 class SegurancaConfig {
@@ -32,9 +35,13 @@ class SegurancaConfig {
 				.csrf(csrf -> csrf.disable())
 				.logout(logout -> logout.disable())
 				.requestCache(cache -> cache.disable())
+				// Os demais cabeçalhos do Node o Spring Security já envia por padrão.
+				.headers(cabecalhos -> cabecalhos
+						.referrerPolicy(politica -> politica.policy(ReferrerPolicy.NO_REFERRER)))
 				.exceptionHandling(erros -> erros.authenticationEntryPoint((pedido, resposta, erro) -> {
 					resposta.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
 					resposta.setContentType(MediaType.APPLICATION_JSON_VALUE);
+					resposta.setCharacterEncoding(UTF_8);
 					resposta.getWriter().write("{\"error\":\"UNAUTHORIZED\"}");
 				}))
 				.build();
