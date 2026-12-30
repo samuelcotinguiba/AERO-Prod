@@ -5,3 +5,7 @@
 /api/me/search?q=loja3
 /api/me/search?q=ca
 /api/me/search?q=api
+/api/me/search?q=LOJA-3
+/api/me/search?q=local
+/api/me/search?q=ssl
+/api/me/search?q=l

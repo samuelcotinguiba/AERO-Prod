@@ -13,7 +13,7 @@
 	# Só o que o Java já atende. Caminho exato: o `path` do Caddy ignora maiúsculas.
 	@java {
 		method GET
-		path_regexp ^/api/me/(access|summary)$
+		path_regexp ^/api/me/(access|summary|search)$
 	}
 
 	handle @java {
