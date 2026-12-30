@@ -47,6 +47,20 @@ class SegurancaTests {
 		}
 	}
 
+	@Test
+	void deveEnviarReferrerPolicyEmTodaResposta() throws Exception {
+		for (String rota : new String[] { "/health", "/api/me" }) {
+			assertThat(chamar("GET", rota).headers().allValues("referrer-policy")).as(rota)
+					.containsExactly("no-referrer");
+		}
+	}
+
+	@Test
+	void deveResponder401EmUtf8() throws Exception {
+		assertThat(chamar("GET", "/api/me").headers().firstValue("content-type"))
+				.hasValue("application/json;charset=UTF-8");
+	}
+
 	private HttpResponse<String> chamar(String metodo, String rota) throws IOException, InterruptedException {
 		var pedido = HttpRequest.newBuilder(URI.create("http://localhost:" + porta + rota))
 				.method(metodo, HttpRequest.BodyPublishers.noBody())

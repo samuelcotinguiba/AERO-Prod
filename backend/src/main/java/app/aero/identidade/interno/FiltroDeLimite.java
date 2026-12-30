@@ -43,7 +43,9 @@ class FiltroDeLimite extends OncePerRequestFilter {
 	@Override
 	protected void doFilterInternal(HttpServletRequest pedido, HttpServletResponse resposta, FilterChain cadeia)
 			throws ServletException, IOException {
-		var limitador = METODOS_DE_LEITURA.contains(pedido.getMethod()) ? leituras : escritas;
+		// O MCP manda tudo por POST, mas quase só consulta: conta como leitura, como no Node.
+		var leitura = METODOS_DE_LEITURA.contains(pedido.getMethod()) || pedido.getRequestURI().startsWith("/api/mcp");
+		var limitador = leitura ? leituras : escritas;
 		// nanoTime não volta atrás se o relógio do servidor for ajustado.
 		var espera = limitador.contarPedido(montarChave(pedido), System.nanoTime() / 1_000_000);
 		if (espera.isEmpty()) {

@@ -10,11 +10,13 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 
 import jakarta.servlet.http.Cookie;
 
 import app.aero.TestcontainersConfiguration;
 
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -89,6 +91,50 @@ class FiltroDeLimiteTests {
 	}
 
 	@Test
+	void deveContarOMcpComoLeitura() throws Exception {
+		for (int i = 0; i < 3; i++) {
+			assertThat(chamar("POST", "/api/mcp", "203.0.113.4", null).statusCode()).isEqualTo(401);
+		}
+
+		// Divide a contagem com as leituras e não gasta a das escritas.
+		assertThat(chamar("POST", "/api/mcp", "203.0.113.4", null).statusCode()).isEqualTo(429);
+		assertThat(chamar("GET", "203.0.113.4", null).statusCode()).isEqualTo(429);
+		assertThat(chamar("POST", "203.0.113.4", null).statusCode()).isEqualTo(401);
+	}
+
+	@Test
+	void deveContarOutroPostComoEscrita() throws Exception {
+		// Passa das 3 leituras e só para nas 60 escritas.
+		for (int i = 0; i < 60; i++) {
+			assertThat(chamar("POST", "203.0.113.5", null).statusCode()).isEqualTo(401);
+		}
+
+		assertThat(chamar("POST", "203.0.113.5", null).statusCode()).isEqualTo(429);
+		assertThat(chamar("POST", "/api/mcp", "203.0.113.5", null).statusCode()).isEqualTo(401);
+	}
+
+	@Test
+	void deveEnviarCabecalhosDeSegurancaNo200No401ENo429() throws Exception {
+		var aceito = chamar("GET", "203.0.113.6", COOKIE);
+		var semSessao = chamar("GET", "203.0.113.6", null);
+		chamar("GET", "203.0.113.6", null);
+		var barrado = chamar("GET", "203.0.113.6", null);
+
+		assertThat(List.of(aceito, semSessao, barrado)).extracting(HttpResponse::statusCode)
+				.containsExactly(200, 401, 429);
+		for (var resposta : List.of(aceito, semSessao, barrado)) {
+			var cabecalhos = resposta.headers();
+			var status = "status " + resposta.statusCode();
+			assertThat(cabecalhos.allValues("x-content-type-options")).as(status).containsExactly("nosniff");
+			assertThat(cabecalhos.allValues("x-frame-options")).as(status).containsExactly("DENY");
+			assertThat(cabecalhos.allValues("referrer-policy")).as(status).containsExactly("no-referrer");
+			assertThat(cabecalhos.allValues("cache-control")).as(status)
+					.singleElement(InstanceOfAssertFactories.STRING)
+					.contains("no-store");
+		}
+	}
+
+	@Test
 	void deveUsarOEnderecoEncaminhadoPelaRedeLocal() {
 		for (var proxy : new String[] { "127.0.0.1", "0:0:0:0:0:0:0:1", "172.18.0.5", "::ffff:10.0.0.7" }) {
 			var pedido = montarPedido(proxy);
@@ -136,7 +182,12 @@ class FiltroDeLimiteTests {
 
 	private HttpResponse<String> chamar(String metodo, String cliente, String cookie)
 			throws IOException, InterruptedException {
-		var pedido = HttpRequest.newBuilder(URI.create("http://localhost:" + porta + "/api/me/access"))
+		return chamar(metodo, "/api/me/access", cliente, cookie);
+	}
+
+	private HttpResponse<String> chamar(String metodo, String caminho, String cliente, String cookie)
+			throws IOException, InterruptedException {
+		var pedido = HttpRequest.newBuilder(URI.create("http://localhost:" + porta + caminho))
 				.method(metodo, HttpRequest.BodyPublishers.noBody())
 				.header("X-Forwarded-For", cliente);
 		if (cookie != null) {
