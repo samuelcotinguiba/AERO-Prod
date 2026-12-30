@@ -90,6 +90,20 @@ class ResumoControllerTests {
 	}
 
 	@Test
+	void deveContarSoAsIntegracoesDeOndeEDona() throws Exception {
+		tornarDona();
+		criarSite("org-resumo", "loja");
+		convidar(criarSite("org-alheia", "blog"));
+		criarColeta("org-resumo", "2026-12-30T10:00:00Z", null);
+
+		// A organização alheia entra na última coleta, porque a pessoa vê um site dela, mas não na contagem.
+		JSONAssert.assertEquals("""
+				{"account":"Org da Maria","sites":2,"integrations":1,
+					"collector":{"lastRunAt":"2026-12-31T00:00:00.000Z"}}
+				""", chamar(COOKIE).body(), true);
+	}
+
+	@Test
 	void deveEnviarOsCamposNulosSemNenhumSite() throws Exception {
 		var resposta = chamar(COOKIE);
 
