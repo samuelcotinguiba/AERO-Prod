@@ -1,10 +1,9 @@
 package app.aero.cofre;
 
-/**
- * A que cada envelope fica amarrado: copiado para outra linha ou usado para outro fim, ele não abre. Os textos são
- * idênticos aos do {@code secretContext} do Node; uma letra diferente impede a abertura.
- */
+/** A que cada envelope fica amarrado: copiado para outra linha ou usado para outro fim, ele não abre. */
 public final class ContextoDoSegredo {
+
+	// Os textos são idênticos aos do secretContext do Node: uma letra diferente impede a abertura.
 
 	private ContextoDoSegredo() {
 	}

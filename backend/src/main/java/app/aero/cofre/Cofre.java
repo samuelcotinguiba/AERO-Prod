@@ -18,12 +18,10 @@ import javax.crypto.spec.SecretKeySpec;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
-/**
- * Cifra credenciais no formato do Node ({@code packages/crypto}): cada segredo tem a própria chave, que vai no envelope
- * cifrada pela chave mestra. AES-256-GCM nas duas camadas, então mudar um byte impede a abertura.
- */
+/** Cifra credenciais no formato do Node ({@code packages/crypto}), cada uma com a própria chave. */
 public class Cofre {
 
+	// Nas duas camadas, a do segredo e a da chave dele: com o GCM, mudar um byte impede a abertura.
 	private static final String ALGORITMO = "AES/GCM/NoPadding";
 
 	private static final int BYTES_DA_CHAVE = 32;
