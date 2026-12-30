@@ -1,1 +1,2 @@
 /api/me/access
+/api/me/summary
