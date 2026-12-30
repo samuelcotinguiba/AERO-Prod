@@ -1,0 +1,30 @@
+# Divide os pedidos da API entre o Node e o Java durante o refactor.
+{
+	# Só rede interna: o HTTPS fica no Caddy de fora.
+	auto_https off
+}
+
+# Sem isso o Caddy troca o X-Forwarded-For pelo IP do web, e todos dividiriam o mesmo limite de pedidos.
+(repassar) {
+	header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
+}
+
+:{$ROTEADOR_PORTA:4000} {
+	# Só o que o Java já atende. Caminho exato: o `path` do Caddy ignora maiúsculas.
+	@java {
+		method GET
+		path_regexp ^/api/me/access$
+	}
+
+	handle @java {
+		reverse_proxy {$SPRING:backend:4100} {
+			import repassar
+		}
+	}
+
+	handle {
+		reverse_proxy {$NODE:api:4000} {
+			import repassar
+		}
+	}
+}
