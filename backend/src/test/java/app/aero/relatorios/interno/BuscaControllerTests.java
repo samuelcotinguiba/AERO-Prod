@@ -25,7 +25,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 import tools.jackson.databind.json.JsonMapper;
 
-/** A pessoa é convidada como operadora no site "Loja"; o site "Alheio" ela não vê, e tem de tudo que ela busca. */
+/** A pessoa é convidada como operadora no site "Loja"; o site "Alheio" ela não vê. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(TestcontainersConfiguration.class)
 class BuscaControllerTests {
@@ -161,15 +161,29 @@ class BuscaControllerTests {
 	}
 
 	@Test
-	void deveRespeitarAsPermissoes() throws Exception {
-		criarCartao(LOJA, 1, "Alerta no quadro", "1 hour", false);
-		criarIncidente(LOJA, "40000000-0000-0000-0000-000000000000", "Alerta de queda", "open", "1 hour");
-		criarRecurso(LOJA, "alerta.exemplo.test", "gcp.instance");
-		jdbc.sql("""
-				update site_members set revokes = '["board.view","incidents.view"]' where user_id = 'pessoa-busca'
-				""").update();
+	void deveEsconderCartoesSemBoardView() throws Exception {
+		criarUmDeCada(LOJA, "50000000-0000-0000-0000-000000000000");
+		revogar("board.view");
 
-		assertThat(listarTitulos("alerta")).containsExactly("alerta.exemplo.test");
+		assertThat(listarTitulos("alerta")).containsExactly("Alerta de queda", "alerta.exemplo.test");
+	}
+
+	@Test
+	void deveEsconderIncidentesSemIncidentsView() throws Exception {
+		criarUmDeCada(LOJA, "50000000-0000-0000-0000-000000000000");
+		revogar("incidents.view");
+
+		assertThat(listarTitulos("alerta")).containsExactly("Alerta no quadro", "alerta.exemplo.test");
+	}
+
+	@Test
+	void deveIgnorarTudoDeUmSiteQueAPessoaNaoVe() throws Exception {
+		criarUmDeCada(ALHEIO, "60000000-0000-0000-0000-000000000000");
+		jdbc.sql("update sites set name = 'Alerta alheio' where id = :site::uuid").param("site", ALHEIO).update();
+
+		// Nem pelo texto, nem pelo código do cartão.
+		assertThat(listarTitulos("alerta")).isEmpty();
+		assertThat(listarTitulos("ALH-1")).isEmpty();
 	}
 
 	@Test
@@ -209,6 +223,19 @@ class BuscaControllerTests {
 	@Test
 	void deveResponder401SemSessao() throws Exception {
 		assertThat(chamar("?q=loja", null).statusCode()).isEqualTo(401);
+	}
+
+	/** Um cartão, um incidente e um recurso, todos achados por "alerta". */
+	private void criarUmDeCada(String site, String incidente) {
+		criarCartao(site, 1, "Alerta no quadro", "1 hour", false);
+		criarIncidente(site, incidente, "Alerta de queda", "open", "1 hour");
+		criarRecurso(site, "alerta.exemplo.test", "gcp.instance");
+	}
+
+	private void revogar(String permissao) {
+		jdbc.sql("update site_members set revokes = jsonb_build_array(:permissao::text) where user_id = 'pessoa-busca'")
+				.param("permissao", permissao)
+				.update();
 	}
 
 	private void criarSite(String id, String nome, String prefixo) {
