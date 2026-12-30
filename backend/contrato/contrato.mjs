@@ -1,15 +1,21 @@
 // Compara as respostas do Node e do Java nas rotas que o Java já atende.
 // Precisa dos dois no ar e do seed (npm run db:seed). Uso: node backend/contrato/contrato.mjs
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+
+// O seed lê o .env da raiz: sem ele aqui, a conta e a senha poderiam não ser as que o seed criou.
+const arquivoEnv = new URL("../../.env", import.meta.url);
+if (existsSync(arquivoEnv)) process.loadEnvFile(arquivoEnv);
 
 const NODE_URL = process.env.NODE_URL || "http://localhost:4000";
 const SPRING_URL = process.env.SPRING_URL || "http://localhost:4100";
 const ORIGEM = process.env.WEB_ORIGIN || "http://localhost:3000";
-const SENHA = process.env.SEED_PASSWORD || "Teste-Aero-123!";
+// `??`, como no seed.
+const SENHA = process.env.SEED_PASSWORD ?? "Teste-Aero-123!";
+const DONO = process.env.SEED_EMAIL ?? "teste@aero.local";
 
 // Papéis diferentes: é o que revela erro de permissão.
-const PESSOAS = ["teste@aero.local", "joao@exemplo.com", "ana@exemplo.com", "bruno@exemplo.com"];
+const PESSOAS = [DONO, "joao@exemplo.com", "ana@exemplo.com", "bruno@exemplo.com"];
 // Uma rota por linha. As antigas ficam, para conferir tudo de novo a cada entrega.
 const ROTAS = readFileSync(new URL("rotas.txt", import.meta.url), "utf8")
   .split("\n")
