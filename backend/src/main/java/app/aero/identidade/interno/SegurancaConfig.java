@@ -20,11 +20,11 @@ class SegurancaConfig {
 
 	@Bean
 	SecurityFilterChain seguranca(HttpSecurity http, Sessoes sessoes,
-			@Value("${aero.limite-de-leituras}") int leiturasPorMinuto) throws Exception {
+			@Value("${aero.limite-de-leituras}") String leiturasPorMinuto) throws Exception {
 		return http
 				.addFilterBefore(new FiltroDeSessao(sessoes), AnonymousAuthenticationFilter.class)
 				// Antes da sessão: quem passou do limite não chega a consultar o banco.
-				.addFilterBefore(new FiltroDeLimite(leiturasPorMinuto), FiltroDeSessao.class)
+				.addFilterBefore(new FiltroDeLimite(lerLimite(leiturasPorMinuto)), FiltroDeSessao.class)
 				.authorizeHttpRequests(rotas -> rotas
 						// O Spring encaminha os erros para /error: bloqueado, um 405 ou 500 viraria 401.
 						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
@@ -45,6 +45,12 @@ class SegurancaConfig {
 					resposta.getWriter().write("{\"error\":\"UNAUTHORIZED\"}");
 				}))
 				.build();
+	}
+
+	/** Vazio ou 0 valem 300, como no Node. */
+	static int lerLimite(String valor) {
+		var limite = valor.isBlank() ? 0 : Integer.parseInt(valor.strip());
+		return limite == 0 ? 300 : limite;
 	}
 
 }
