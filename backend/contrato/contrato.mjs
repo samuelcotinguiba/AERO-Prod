@@ -33,7 +33,12 @@ async function entrar(email) {
   });
   if (resposta.status === 429) throw new Error("limite de login do Node (5 por minuto): espere 1 minuto e rode de novo");
   if (!resposta.ok) throw new Error(`login de ${email} recusado (${resposta.status}): o seed foi rodado?`);
-  return resposta.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  // Com 2FA o Node responde 200 sem criar a sessão: os dois dariam 401 e passaria como "igual".
+  if ((await resposta.json()).twoFactorRedirect) throw new Error(`${email} tem login em duas etapas: desligue nessa conta`);
+  const cookie = resposta.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  const { corpo } = await buscar(NODE_URL, "/api/auth/get-session", cookie);
+  if (corpo?.user?.email !== email) throw new Error(`o login de ${email} não abriu uma sessão dessa conta`);
+  return cookie;
 }
 
 /** Apaga a sessão criada, para o banco ficar como estava. */
